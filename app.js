@@ -891,7 +891,7 @@ function ticketRow(t, showOpener) {
     <span class="t-ico" style="--c:${hex(team.color)};--icon:${iconUrl(team.icon)}" aria-hidden="true"></span>
     <span class="case-main">
       <strong>${esc(t.subject)}</strong>
-      <span class="muted small-meta">${esc(team.label)}${showOpener ? ` · from ${esc(t.opener_name || 'unknown')}` : ''}${t.claimed_by_name ? ` · ${esc(t.claimed_by_name)} has it` : ''} · ${when(t.created_at)}</span>
+      <span class="muted small-meta">${esc(team.label)}${showOpener ? ` · from ${esc(t.opener_name || 'unknown')}` : ''}${t.moved_from ? ` · moved from ${esc(t.moved_from)}` : ''}${t.claimed_by_name ? ` · ${esc(t.claimed_by_name)} has it` : ''} · ${when(t.created_at)}</span>
     </span>
     <span class="st st-${esc(t.status)}">${esc(STATUS_LABEL[t.status] || t.status)}</span>
   </button>`;
@@ -905,10 +905,21 @@ async function renderThread(body, ticket, { staff, back }) {
     <div class="card thread-head">
       <span class="t-ico" style="--c:${hex(team.color)};--icon:${iconUrl(team.icon)}" aria-hidden="true"></span>
       <div class="case-main"><strong class="thread-subject">${esc(ticket.subject)}</strong>
-        <span class="muted small-meta">${esc(team.label)}${staff ? ` · from ${esc(ticket.opener_name || 'unknown')}` : ''} · ${when(ticket.created_at)}</span></div>
+        <span class="muted small-meta">${esc(team.label)}${staff ? ` · from ${esc(ticket.opener_name || 'unknown')}` : ''}${staff && ticket.moved_from ? ` · moved from ${esc(ticket.moved_from)}${ticket.moved_by_name ? ` by ${esc(ticket.moved_by_name)}` : ''}` : ''} · ${when(ticket.created_at)}</span></div>
       <span class="st st-${esc(ticket.status)}">${esc(STATUS_LABEL[ticket.status])}</span>
     </div>
-    ${staff && ticket.status !== 'closed' ? `<div class="toolbar">${ticket.status === 'open' ? '<button class="ghost" id="t-claim">Claim</button>' : ''}<button class="ghost" id="t-close">Close ticket</button></div>` : ''}
+    ${staff && ticket.status !== 'closed' ? `<div class="toolbar">${ticket.status === 'open' ? '<button class="ghost" id="t-claim">Claim</button>' : ''}<button class="ghost" id="t-move" type="button">Move to another team</button><button class="ghost" id="t-add" type="button">Add someone</button><button class="ghost" id="t-close">Close ticket</button></div>` : ''}
+    ${staff && ticket.status !== 'closed' ? `<div class="card t-panel" id="t-move-panel" hidden>
+      <label class="f"><span>Move to</span><select id="t-move-team">${TEAMS.filter((x) => x.id !== ticket.team).map((x) => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
+      <p class="muted small">The conversation goes with it, ${ticket.claimed_by_name ? `${esc(ticket.claimed_by_name)} keeps it, ` : ''}and ${esc(ticket.opener_name || 'the member')} is told.</p>
+      <p class="error" id="t-move-err" hidden></p>
+      <div class="f-actions"><button class="ghost" type="button" data-cancel>Cancel</button><button class="refresh" type="button" id="t-move-go">Move</button></div></div>
+    <div class="card t-panel" id="t-add-panel" hidden>
+      <label class="f"><span>Add a staff member</span><input id="t-add-q" placeholder="Name or Discord ID" autocomplete="off"></label>
+      <div class="pick-list" id="t-add-list"></div>
+      <p class="error" id="t-add-err" hidden></p>
+      <div class="f-actions"><button class="ghost" type="button" data-cancel>Cancel</button></div></div>` : ''}
+    ${staff ? '<p class="muted small t-people" id="t-people" hidden></p>' : ''}
     <div class="card msgs" id="t-msgs"><p class="muted small">Loading…</p></div>
     ${ticket.status !== 'closed' ? `<form class="card reply" id="t-reply">
       <textarea id="t-body" rows="3" maxlength="2000" required placeholder="Write a reply"></textarea>
@@ -948,7 +959,50 @@ async function renderThread(body, ticket, { staff, back }) {
   body.querySelector('#t-close')?.addEventListener('click', () => {
     if (confirm('Close this ticket? The Discord thread will be archived.')) upd({ status: 'closed', closed_at: new Date().toISOString() });
   });
+  // 0.52.0: move to another team, and bring staff into the ticket (migration 0106; the bot does the Discord side).
+  const panel = (id, open) => { const el = body.querySelector(id); if (el) el.hidden = !open; };
+  body.querySelectorAll('.t-panel [data-cancel]').forEach((b) => { b.onclick = () => { b.closest('.t-panel').hidden = true; }; });
+  body.querySelector('#t-move')?.addEventListener('click', () => { panel('#t-add-panel', false); panel('#t-move-panel', true); });
+  body.querySelector('#t-add')?.addEventListener('click', () => { panel('#t-move-panel', false); panel('#t-add-panel', true); body.querySelector('#t-add-q').focus(); });
+  body.querySelector('#t-move-go')?.addEventListener('click', async (e) => {
+    const to = body.querySelector('#t-move-team').value, err = body.querySelector('#t-move-err');
+    e.target.disabled = true;
+    const { error } = await sb.rpc('move_ticket', { p_id: ticket.id, p_team: to });
+    if (error) { e.target.disabled = false; err.textContent = error.message; err.hidden = false; return; }
+    const { data } = await sb.from('tickets').select('*').eq('id', ticket.id).maybeSingle();
+    if (!data) return back();   // you're not on the new team: it has left your list
+    renderThread(body, data, { staff, back });
+  });
+  const people = body.querySelector('#t-people');
+  async function loadPeople() {
+    if (!people) return;
+    const { data } = await sb.from('ticket_people').select('discord_id, name').eq('ticket_id', ticket.id).order('added_at');
+    people.hidden = !(data && data.length);
+    if (data && data.length) people.textContent = 'Also on this ticket: ' + data.map((x) => x.name || 'Unknown').join(', ');
+  }
+  const q = body.querySelector('#t-add-q'), list = body.querySelector('#t-add-list');
+  let timer;
+  q?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const term = q.value.trim();
+      if (term.length < 2) { list.innerHTML = ''; return; }
+      const { data, error } = await sb.rpc('ticket_staff_search', { q: term });
+      if (error) { list.innerHTML = `<p class="error">${esc(error.message)}</p>`; return; }
+      list.innerHTML = data.length ? data.map((m) => `<button type="button" class="row-item pick" data-id="${esc(m.discord_id)}">
+          ${m.avatar_url ? `<img class="pick-av" src="${esc(m.avatar_url)}" alt="">` : ''}<strong>${esc(m.display_name)}</strong></button>`).join('')
+        : '<p class="muted small">No staff found.</p>';
+    }, 250);
+  });
+  list?.addEventListener('click', async (e) => {
+    const b = e.target.closest('.pick'); if (!b) return;
+    const err = body.querySelector('#t-add-err');
+    const { error } = await sb.rpc('add_ticket_person', { p_id: ticket.id, p_discord_id: b.dataset.id });
+    if (error) { err.textContent = error.message; err.hidden = false; return; }
+    err.hidden = true; q.value = ''; list.innerHTML = ''; panel('#t-add-panel', false); loadPeople();
+  });
   load();
+  loadPeople();
 }
 
 async function renderContact(body) {
@@ -994,6 +1048,18 @@ async function renderContact(body) {
   const { data, error } = await sb.from('tickets').select('*').eq('opener_discord_id', myDiscordId).order('created_at', { ascending: false });
   if (error) { list.innerHTML = ''; return liveError(list, error); }
   list.innerHTML = data.length ? data.map((t) => ticketRow(t, false)).join('') : '<p class="muted small">You haven’t contacted a team yet.</p>';
+  const { data: mine } = await sb.from('ticket_people').select('ticket_id').eq('discord_id', myDiscordId);
+  if (mine && mine.length) {
+    const { data: added } = await sb.from('tickets').select('*').in('id', mine.map((x) => x.ticket_id)).neq('status', 'closed').order('created_at', { ascending: false });
+    if (added && added.length) {
+      list.insertAdjacentHTML('afterend', `<h2 class="menu-label aud-staff"><span class="aud-dot"></span>Tickets You've Been Added To</h2>
+        <div class="card" id="c-added">${added.map((t) => ticketRow(t, true)).join('')}</div>`);
+      body.querySelector('#c-added').onclick = (e) => {
+        const b = e.target.closest('.ticket'); if (!b) return;
+        renderThread(body, added.find((x) => String(x.id) === b.dataset.id), { staff: true, back: () => renderContact(body) });
+      };
+    }
+  }
   list.onclick = (e) => {
     const b = e.target.closest('.ticket'); if (!b) return;
     renderThread(body, data.find((x) => String(x.id) === b.dataset.id), { staff: false, back: () => renderContact(body) });
@@ -1019,6 +1085,14 @@ async function renderTeamTickets(body, team) {   // team: one department's ticke
     if (typeof team === 'string') q = q.eq('team', team);
     const { data, error } = await q;
     if (error) { list.innerHTML = ''; return liveError(list, error); }
+    if (typeof team === 'string' && filter === 'active') {   // tickets from other teams you've been added to
+      const { data: mine } = await sb.from('ticket_people').select('ticket_id').eq('discord_id', myDiscordId);
+      const ids = (mine || []).map((x) => x.ticket_id).filter((id) => !data.some((t) => t.id === id));
+      if (ids.length) {
+        const { data: more } = await sb.from('tickets').select('*').in('id', ids).neq('status', 'closed');
+        if (more) data.push(...more);
+      }
+    }
     list.innerHTML = data.length ? data.map((t) => ticketRow(t, true)).join('') : `<p class="muted small">${filter === 'closed' ? 'No closed tickets.' : 'No open tickets.'}</p>`;
     list.onclick = (e) => {
       const b = e.target.closest('.ticket'); if (!b) return;

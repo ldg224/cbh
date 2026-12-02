@@ -3,6 +3,14 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.52.0 (2026-12-02)
+
+**Added:**
+- **Move a ticket to another team.** On a ticket, staff choose **Move to another team**. The conversation goes with it, whoever claimed it keeps it, and the member is told by DM and on the website. On Discord, the old thread says where it went and is archived, and a new thread opens in the new team's channel with the conversation so far.
+- **Bring someone into a ticket.** **Add someone** on a ticket adds any staff member, or just @mention them in the ticket's Discord thread. CareBeyond Helper adds them to the private thread and pings them, and they can read and reply on the website (under **Tickets You've Been Added To** on Contact a team, and in their Tickets list).
+
+Database change: yes (0106: `tickets` gets moved_from / moved_at / moved_by_name / old_thread_id; new `ticket_people` table; `move_ticket`, `add_ticket_person`, `ticket_staff_search`; ticket policies also let people who were added read and reply).
+
 ## 0.51.1 (2026-11-22)
 
 **Fixed:**

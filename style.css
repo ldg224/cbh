@@ -406,6 +406,15 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .team.on { border-color: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 35%, #fff); background: color-mix(in srgb, var(--c) 6%, #fff); }
 .inline-back { background: none; padding: 6px 10px 6px 4px; justify-self: start; }
 .thread-head { display: flex; align-items: center; gap: 14px; }
+/* 0.52.0: move a ticket / add someone */
+.t-panel { display: grid; gap: 10px; }
+.t-panel .f-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.pick-list { display: grid; gap: 4px; }
+.pick-list .pick { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 8px 10px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.pick-list .pick:hover, .pick-list .pick:focus-visible { border-color: var(--blue); }
+.pick-list .pick strong { font-weight: 600; }
+.pick-av { width: 26px; height: 26px; border-radius: 50%; flex: none; }
+.t-people { margin: 2px 4px 10px; }
 .thread-subject { font-size: 17px; }
 .msgs { display: grid; gap: 12px; }
 .msg { max-width: 82%; justify-self: start; padding: 10px 14px; border-radius: 14px 14px 14px 4px; background: var(--raised); border: 1px solid var(--line); }
