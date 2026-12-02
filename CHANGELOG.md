@@ -3,6 +3,11 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.53.1 (2026-12-02)
+
+**Changed:**
+- **A proper reader for Slides or document steps.** The step now shows two cards, **Watch the slides** and **Read the document**. Either one opens a full-window reader over the page, with one slim bar on top (Slides / Document switch, page number, zoom, full screen, Close). Slides fit the whole screen, one at a time, with big arrows at the sides, arrow keys and swiping. The document scrolls from top to bottom like a normal reader, and the page number follows as you scroll. Esc or Close goes back to the course.
+
 ## 0.53.0 (2026-12-02)
 
 **Added:**

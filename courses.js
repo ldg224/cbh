@@ -305,20 +305,13 @@ async function crStep(el, dept, c, it) {
       : `<p><a class="refresh cr-open" href="${esc(it.url)}" target="_blank" rel="noopener">Open the link</a></p><p class="muted small">${esc(it.url)}</p>`;
     finishBtn();
   } else if (it.kind === 'choice') {
-    // "Slides or document" (0107): the member picks the PowerPoint or the written document; either one, read to its
-    // last page, finishes the step.
-    body.innerHTML = `<div class="chips cr-pick" role="tablist" aria-label="How to go through it">
-        <button type="button" class="chip on" role="tab" aria-selected="true" data-pick="slides">Watch the slides</button>
-        <button type="button" class="chip" role="tab" aria-selected="false" data-pick="doc">Read the document</button></div>
-      <div id="cr-pick-body"></div>`;
-    const box = body.querySelector('#cr-pick-body');
-    const show = async (which) => {
-      body.querySelectorAll('[data-pick]').forEach((b) => { const on = b.dataset.pick === which; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-      box.innerHTML = '<p class="muted small">Opening…</p>';
-      try { crPdf(box, await crSigned(it[which + '_path']), markDone, which === 'doc' ? 'document' : 'slides'); } catch (e) { box.innerHTML = `<p class="error">Couldn’t open it: ${esc(e.message)}</p>`; }
-    };
-    body.querySelector('.cr-pick').onclick = (e) => { const b = e.target.closest('[data-pick]'); if (b && !b.classList.contains('on')) show(b.dataset.pick); };
-    show('slides');
+    // "Slides or document" (0107; reader 0.53.1): two cards, each opening the full-window reader (crReader).
+    // Reaching the end of either one finishes the step.
+    body.innerHTML = `<div class="cr-choose">
+      <button type="button" class="cr-choice" data-open="slides"><span class="cr-choice-ico" aria-hidden="true">${crSvg.next}</span><span class="cr-choice-t">Watch the slides</span><span class="cr-choice-s">A short presentation, one slide at a time</span></button>
+      <button type="button" class="cr-choice" data-open="doc"><span class="cr-choice-ico doc" aria-hidden="true"></span><span class="cr-choice-t">Read the document</span><span class="cr-choice-s">The full written procedure</span></button></div>
+      <p class="muted small">Either one is enough. It opens over the page; press Close or Esc to come back.</p>`;
+    body.querySelector('.cr-choose').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) crReader(it, b.dataset.open, markDone); };
   } else if (it.kind === 'file') {
     body.innerHTML = '<p class="muted small">Opening the file…</p>';
     let url;
@@ -351,6 +344,147 @@ function crYouTube(elId, vid, onEnd, fallback) {
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = fallback; document.head.append(s);
   }
   setTimeout(() => { if (!(window.YT && window.YT.Player)) fallback(); }, 8000);
+}
+
+// ---------- the full-window reader (0.53.1) ----------
+// Opens over the whole site like an e-reader. One slim bar on top: title, Slides / Document switch, page, zoom, full
+// screen and Close. Slides: one at a time, fitted to the screen, big arrows at the sides, arrow keys and swipe.
+// Document: every page in one scrolling column, drawn as it comes into view; the page number follows the scroll.
+// onEnd runs once the last slide is shown or the end of the document is reached.
+async function crReader(it, which, onEnd) {
+  document.querySelector('.rd')?.remove();
+  const rd = document.createElement('div');
+  rd.className = 'rd'; rd.setAttribute('role', 'dialog'); rd.setAttribute('aria-modal', 'true'); rd.setAttribute('aria-label', it.title);
+  rd.innerHTML = `<header class="rd-top">
+      <div class="rd-title">${esc(it.title)}</div>
+      <div class="rd-tabs" role="tablist"><button type="button" role="tab" data-w="slides">Slides</button><button type="button" role="tab" data-w="doc">Document</button></div>
+      <span class="rd-gap"></span>
+      <label class="rd-pageno"><span class="rd-word">Page</span> <input class="rd-page" type="number" min="1" value="1" inputmode="numeric" aria-label="Go to page"> <span>of <b class="rd-total">–</b></span></label>
+      <span class="rd-zoom"><button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="0" class="rd-fit">Fit</button><button type="button" data-z="1" aria-label="Zoom in">+</button></span>
+      <button type="button" class="rd-fs" aria-label="Full screen"><span class="vw-fs-ico" aria-hidden="true"></span></button>
+      <button type="button" class="rd-close">Close</button>
+    </header>
+    <div class="rd-track" aria-hidden="true"><i></i></div>
+    <div class="rd-body" tabindex="0"></div>`;
+  document.body.append(rd); document.body.classList.add('vw-lock');
+  const $ = (q) => rd.querySelector(q), bodyEl = $('.rd-body'), inp = $('.rd-page');
+  const lib = await crLoadPdfJs().catch(() => null);
+  const docs = {};
+  let mode, N = 0, page = 1, zoom = 1, obs = null, token = 0;
+  const ended = new Set();
+  const reachEnd = () => { if (!ended.has(mode)) { ended.add(mode); onEnd(); } };
+  const track = () => { $('.rd-track i').style.width = `${N ? (page / N) * 100 : 0}%`; inp.value = page; };
+  const zoomUi = () => { $('[data-z="-1"]').disabled = zoom <= 0.6; $('[data-z="1"]').disabled = zoom >= 3; $('.rd-fit').classList.toggle('on', zoom === 1); };
+  const paint = async (pg, canvas, cssW) => {
+    const vp0 = pg.getViewport({ scale: 1 }), sc = cssW / vp0.width, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const vp = pg.getViewport({ scale: sc * dpr });
+    canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+    canvas.style.width = `${Math.floor(vp0.width * sc)}px`; canvas.style.height = `${Math.floor(vp0.height * sc)}px`;
+    await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  };
+
+  // Slides: one page, fitted inside the reader.
+  async function drawSlide() {
+    const t = ++token, pg = await docs[mode].getPage(page);
+    if (t !== token) return;
+    const vp0 = pg.getViewport({ scale: 1 }), pad = window.innerWidth < 600 ? 12 : 84;
+    const fit = Math.min((bodyEl.clientWidth - 2 * pad) / vp0.width, (bodyEl.clientHeight - 32) / vp0.height);
+    await paint(pg, bodyEl.querySelector('canvas'), vp0.width * fit * zoom);
+    if (t !== token) return;
+    bodyEl.classList.toggle('zoomed', zoom > 1);
+    $('.rd-prev').disabled = page <= 1; $('.rd-next').disabled = page >= N;
+    track(); zoomUi();
+    if (page === N) reachEnd();
+  }
+  // Document: all pages in a column; each page is drawn when it comes near the screen.
+  function layoutDoc() {
+    const d = docs[mode], col = bodyEl.querySelector('.rd-col');
+    const w = Math.round(Math.min(bodyEl.clientWidth - (window.innerWidth < 600 ? 16 : 48), 900) * zoom);
+    col.style.width = `${w}px`;
+    obs?.disconnect();
+    obs = new IntersectionObserver((ents) => ents.forEach(async (e) => {
+      if (!e.isIntersecting) return;
+      const el = e.target; if (el.dataset.w === String(w)) return;
+      el.dataset.w = String(w);
+      await paint(await d.getPage(+el.dataset.n), el.querySelector('canvas'), w);
+    }), { root: bodyEl, rootMargin: '150% 0px' });
+    col.querySelectorAll('.rd-pg').forEach((el) => { el.style.height = `${w * +el.dataset.r}px`; delete el.dataset.w; obs.observe(el); });
+    zoomUi();
+  }
+  const docPage = () => {
+    const mid = bodyEl.getBoundingClientRect().top + bodyEl.clientHeight * 0.35;
+    let n = 1; bodyEl.querySelectorAll('.rd-pg').forEach((el) => { if (el.getBoundingClientRect().top <= mid) n = +el.dataset.n; });
+    page = n; track();
+    if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 40) reachEnd();
+  };
+
+  async function open(w) {
+    mode = w; token++; page = 1; zoom = 1; N = 0; obs?.disconnect();
+    rd.classList.toggle('rd-is-doc', w === 'doc');
+    rd.querySelectorAll('.rd-tabs button').forEach((b) => { const on = b.dataset.w === w; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    bodyEl.className = 'rd-body'; bodyEl.scrollTop = 0; track();
+    bodyEl.innerHTML = `<p class="rd-loading">Opening the ${w === 'doc' ? 'document' : 'slides'}…</p>`;
+    if (!lib) { bodyEl.innerHTML = '<p class="rd-loading">The reader couldn’t load. Check your connection and try again.</p>'; return; }
+    try { docs[w] = docs[w] || await lib.getDocument(await crSigned(it[w + '_path'])).promise; }
+    catch (e) { bodyEl.innerHTML = `<p class="rd-loading">Couldn’t open it: ${esc(e.message || 'unknown error')}</p>`; return; }
+    if (mode !== w) return;
+    N = docs[w].numPages; $('.rd-total').textContent = N; inp.max = N; inp.style.width = `${String(N).length + 2.2}em`;
+    if (w === 'slides') {
+      bodyEl.innerHTML = `<canvas></canvas><button type="button" class="rd-side rd-prev" aria-label="Previous slide">${crSvg.prev}</button><button type="button" class="rd-side rd-next" aria-label="Next slide">${crSvg.next}</button>`;
+      bodyEl.classList.add('rd-slides');
+      drawSlide();
+    } else {
+      const first = (await docs[w].getPage(1)).getViewport({ scale: 1 });
+      bodyEl.innerHTML = `<div class="rd-col">${Array.from({ length: N }, (_, i) => `<div class="rd-pg" data-n="${i + 1}" data-r="${first.height / first.width}"><canvas></canvas></div>`).join('')}</div>`;
+      bodyEl.classList.add('rd-doc');
+      layoutDoc(); track(); if (N === 1) reachEnd();
+    }
+    bodyEl.focus({ preventScroll: true });
+  }
+  const go = (n) => {
+    if (!N) return;
+    n = Math.max(1, Math.min(N, n));
+    if (mode === 'slides') { if (n !== page) { page = n; drawSlide(); } else track(); }
+    else bodyEl.querySelector(`.rd-pg[data-n="${n}"]`)?.scrollIntoView({ block: 'start' });
+  };
+  const setZoom = (dz) => {
+    if (!N) return;
+    zoom = dz === 0 ? 1 : Math.max(0.6, Math.min(3, +(zoom * (dz > 0 ? 1.25 : 0.8)).toFixed(2)));
+    if (Math.abs(zoom - 1) < 0.05) zoom = 1;
+    if (mode === 'slides') drawSlide(); else { const keep = page; layoutDoc(); go(keep); }
+  };
+  const close = async () => {
+    obs?.disconnect(); document.removeEventListener('keydown', key); window.removeEventListener('resize', onResize);
+    if (document.fullscreenElement === rd) await document.exitFullscreen().catch(() => {});
+    rd.remove(); document.body.classList.remove('vw-lock');
+  };
+  const key = (e) => {
+    if (e.target === inp) return;
+    if (e.key === 'Escape') { if (!document.fullscreenElement) { e.preventDefault(); close(); } }
+    else if (mode === 'slides' && (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ')) { e.preventDefault(); go(page + 1); }
+    else if (mode === 'slides' && (e.key === 'ArrowLeft' || e.key === 'PageUp')) { e.preventDefault(); go(page - 1); }
+    else if (mode === 'slides' && e.key === 'Home') go(1);
+    else if (mode === 'slides' && e.key === 'End') go(N);
+    else if (e.key === '+' || e.key === '=') setZoom(1);
+    else if (e.key === '-') setZoom(-1);
+  };
+  let rt;
+  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (!N) return; if (mode === 'slides') drawSlide(); else { const keep = page; layoutDoc(); go(keep); } }, 120); };
+  document.addEventListener('keydown', key);
+  window.addEventListener('resize', onResize);
+  $('.rd-close').onclick = close;
+  $('.rd-tabs').onclick = (e) => { const b = e.target.closest('[data-w]'); if (b && b.dataset.w !== mode) open(b.dataset.w); };
+  $('.rd-zoom').onclick = (e) => { const b = e.target.closest('[data-z]'); if (b && !b.disabled) setZoom(+b.dataset.z); };
+  if (!rd.requestFullscreen) $('.rd-fs').hidden = true;
+  $('.rd-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else rd.requestFullscreen().catch(() => {}); };
+  inp.addEventListener('change', () => go(parseInt(inp.value, 10) || page));
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(parseInt(inp.value, 10) || page); inp.select(); } });
+  bodyEl.addEventListener('click', (e) => { if (e.target.closest('.rd-prev')) go(page - 1); else if (e.target.closest('.rd-next')) go(page + 1); });
+  bodyEl.addEventListener('scroll', () => { if (mode === 'doc' && N) docPage(); }, { passive: true });
+  let x0 = null;
+  bodyEl.addEventListener('touchstart', (e) => { x0 = mode === 'slides' && zoom <= 1 && e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  bodyEl.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 45) go(page + (dx < 0 ? 1 : -1)); x0 = null; });
+  open(which);
 }
 
 // PDF slides in our own viewer (pdf.js, loaded once): arrows, keys and swipe; done at the last page.
