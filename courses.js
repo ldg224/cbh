@@ -7,8 +7,8 @@
 // (appSetHash). Code is prefixed cr / CR_ to keep clear of other pages (one shared global scope).
 const CR_LEVELS = ['Not yet', 'Developing', 'Standard', 'Exceeding'];
 const CR_COLOURS = ['#2ED3C6', '#3A82D0', '#5C72FF', '#6A4FD6', '#FF3D7E', '#FF5533', '#FFAA00', '#0D7D74'];
-const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', quiz: 'Quiz', eval: 'Practical evaluation' };
-const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', quiz: '?', eval: '★' };
+const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', quiz: 'Quiz', eval: 'Practical evaluation' };
+const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', quiz: '?', eval: '★' };
 const crDept = (name) => DEPARTMENTS.find((d) => d.name === name) || { name, id: '', color: '#3a82d0' };
 let crMine = false;   // true while a course is open inside My courses (#courses/<cid>), e.g. for someone outside its department
 const crRoute = (dept, rest = '') => (crMine ? `#courses${rest ? '/' + rest : ''}` : `#directors/${crDept(dept).id}/courses${rest ? '/' + rest : ''}`);
@@ -248,6 +248,7 @@ function crStepNote(it) {
     case 'video': return 'YouTube · watch to the end';
     case 'link': return 'Link';
     case 'file': return /pdf$/i.test(it.mime || it.path || '') ? 'PDF · go to the last page' : /presentation/.test(it.mime || '') ? 'PowerPoint · download' : 'Image';
+    case 'choice': return 'Slides or document · go to the last page of either';
     case 'quiz': return `${it.exam ? 'Exam' : 'Quiz'} · ${it.question_count || 0} questions · pass ${it.pass_pct ?? 80}% · ${it.tries ?? 3} ${(it.tries ?? 3) === 1 ? 'try' : 'tries'}`;
     case 'eval': return 'Practical evaluation · marked by an assessor';
     default: return '';
@@ -303,6 +304,21 @@ async function crStep(el, dept, c, it) {
     body.innerHTML = emb ? `<div class="cr-frame tall"><iframe src="${esc(emb)}" loading="lazy" title="${esc(it.title)}"></iframe></div><p class="muted small"><a href="${esc(it.url)}" target="_blank" rel="noopener">Open in Google</a></p>`
       : `<p><a class="refresh cr-open" href="${esc(it.url)}" target="_blank" rel="noopener">Open the link</a></p><p class="muted small">${esc(it.url)}</p>`;
     finishBtn();
+  } else if (it.kind === 'choice') {
+    // "Slides or document" (0107): the member picks the PowerPoint or the written document; either one, read to its
+    // last page, finishes the step.
+    body.innerHTML = `<div class="chips cr-pick" role="tablist" aria-label="How to go through it">
+        <button type="button" class="chip on" role="tab" aria-selected="true" data-pick="slides">Watch the slides</button>
+        <button type="button" class="chip" role="tab" aria-selected="false" data-pick="doc">Read the document</button></div>
+      <div id="cr-pick-body"></div>`;
+    const box = body.querySelector('#cr-pick-body');
+    const show = async (which) => {
+      body.querySelectorAll('[data-pick]').forEach((b) => { const on = b.dataset.pick === which; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+      box.innerHTML = '<p class="muted small">Opening…</p>';
+      try { crPdf(box, await crSigned(it[which + '_path']), markDone, which === 'doc' ? 'document' : 'slides'); } catch (e) { box.innerHTML = `<p class="error">Couldn’t open it: ${esc(e.message)}</p>`; }
+    };
+    body.querySelector('.cr-pick').onclick = (e) => { const b = e.target.closest('[data-pick]'); if (b && !b.classList.contains('on')) show(b.dataset.pick); };
+    show('slides');
   } else if (it.kind === 'file') {
     body.innerHTML = '<p class="muted small">Opening the file…</p>';
     let url;
@@ -411,9 +427,9 @@ function crImage(box, url, title) {
   crViewerChrome(vw); apply();
 }
 
-async function crPdf(box, url, onLast) {
-  box.innerHTML = `<div class="vw vw-pdf" tabindex="0" aria-label="Slides">
-    <div class="vw-stage"><canvas hidden></canvas><p class="vw-loading">Loading the slides…</p></div>
+async function crPdf(box, url, onLast, what = 'slides') {   // what: 'slides' or 'document', for the wording
+  box.innerHTML = `<div class="vw vw-pdf" tabindex="0" aria-label="${what === 'slides' ? 'Slides' : 'Document'}">
+    <div class="vw-stage"><canvas hidden></canvas><p class="vw-loading">Loading the ${what}…</p></div>
     <div class="vw-track" aria-hidden="true"><i></i></div>
     <div class="vw-bar" role="toolbar" aria-label="Slide controls">
       <button type="button" class="vw-btn nav" data-p="-1" aria-label="Previous page">${crSvg.prev}</button>
@@ -995,16 +1011,17 @@ async function crEditor(el, dept, cid) {
     else if (t.id === 'ce-pre') draft.prereq = t.value || null;
     else if (t.type === 'file' && t.dataset.upload) {
       const it = itemAt(t.closest('[data-i]').dataset.i), f = t.files[0]; if (!f) return;
-      const okType = ['application/pdf', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type);
-      const note = t.closest('.ce-item-body').querySelector('.ce-upnote');
-      if (!okType) { note.textContent = 'Use a PDF, PowerPoint (.pptx) or image (PNG, JPG, WebP, GIF).'; return; }
+      const slot = t.dataset.upload === '1' ? '' : t.dataset.upload + '_';   // '' for a File step; 'slides_' / 'doc_' for Slides or document
+      const okType = slot ? f.type === 'application/pdf' : ['application/pdf', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type);
+      const note = t.closest('.f').querySelector('.ce-upnote');
+      if (!okType) { note.textContent = slot ? 'Use a PDF.' : 'Use a PDF, PowerPoint (.pptx) or image (PNG, JPG, WebP, GIF).'; return; }
       if (f.size > 50 * 1024 * 1024) { note.textContent = 'That file is over 50 MB.'; return; }
       const safe = f.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file';
       const path = `${crDept(dept).id}/${cid}/${Math.random().toString(36).slice(2, 8)}-${safe}`;
       note.textContent = 'Uploading…';
       const { error: er } = await sb.storage.from('course-files').upload(path, f, { contentType: f.type, upsert: false });
       if (er) { note.textContent = 'Upload failed: ' + er.message; return; }
-      Object.assign(it, { path, mime: f.type, name: f.name }); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, '');
+      Object.assign(it, { [slot + 'path']: path, [slot + 'mime']: f.type, [slot + 'name']: f.name }); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, '').replace(/ Slides$/, '');
       drawMods();
     } else if (t.dataset.f) { crItemInput(itemAt(t.closest('[data-i]').dataset.i), t); drawMods(); }
     else return;
@@ -1078,6 +1095,7 @@ function crItemEditor(it) {
   if (it.kind === 'slides') x += f('url', 'Google Slides link', it.url, 'placeholder="https://docs.google.com/presentation/d/…" inputmode="url"') + '<p class="app-hint">The deck must be shared as “Anyone with the link can view”. For a private deck, export it to PDF and add it as a File instead.</p>';
   if (it.kind === 'video') x += f('url', 'YouTube link', it.url, 'placeholder="https://www.youtube.com/watch?v=…" inputmode="url"');
   if (it.kind === 'link') x += f('url', 'Link', it.url, 'placeholder="https://…" inputmode="url"') + '<p class="app-hint">Google Docs links show inside the site when shared “Anyone with the link”. Members press I’ve finished.</p>';
+  if (it.kind === 'choice') x += [['slides', 'The slides (PowerPoint saved as PDF)'], ['doc', 'The document (saved as PDF)']].map(([k, l]) => `<div class="f"><span>${l}</span><input type="file" data-upload="${k}" accept=".pdf,application/pdf"><span class="app-hint ce-upnote" data-note="${k}">${it[k + '_path'] ? 'Uploaded: ' + esc(it[k + '_name'] || it[k + '_path'].split('/').pop()) : 'PDF, up to 50 MB.'}</span></div>`).join('') + '<p class="app-hint">Members choose the slides or the document. Reaching the last page of either one finishes the step.</p>';
   if (it.kind === 'file') x += `<div class="f"><span>File <em>(PDF, PowerPoint .pptx or image, up to 50 MB)</em></span><input type="file" data-upload="1" accept=".pdf,.pptx,image/png,image/jpeg,image/webp,image/gif"><span class="app-hint ce-upnote">${it.path ? 'Uploaded: ' + esc(it.name || it.path.split('/').pop()) : 'PDFs show slide by slide and count when they reach the last page. PowerPoints download (export to PDF to show them in the site).'}</span></div>`;
   if (it.kind === 'eval') {
     x += `<label class="f"><span>Pass level</span><select data-f="pass_level">${CR_LEVELS.map((l, i) => `<option value="${i + 1}"${(it.pass_level || 3) === i + 1 ? ' selected' : ''}>${l} or above</option>`).join('')}</select></label>

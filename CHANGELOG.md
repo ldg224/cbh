@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.53.0 (2026-12-02)
+
+**Added:**
+- **Slides or document course step.** Course builders can add a **Slides or document** step and upload two PDFs: the PowerPoint and the written document. Members choose **Watch the slides** or **Read the document**, and reaching the last page of either one finishes the step. Both files stay private to the course, like other uploaded files.
+
+Database change: yes (0107: `course_publish` accepts the new step and checks both PDFs are in the course's own folder).
+
 ## 0.52.0 (2026-12-02)
 
 **Added:**

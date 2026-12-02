@@ -322,3 +322,4 @@ body.vw-lock { overflow: hidden; }
   .cr-asg-st { grid-column: 2; justify-content: flex-start; }
   .cr-as-row { grid-template-columns: 1fr; }
 }
+.cr-pick { margin-bottom: 14px; }
