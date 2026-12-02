@@ -3,6 +3,11 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.54.1 (2026-12-02)
+
+**Fixed:**
+- **Pages sometimes opened half-drawn**, with a big empty box at the top (most often on department pages). The page could try to draw before one of its files had loaded, and stopped partway. It now draws properly every time.
+
 ## 0.54.0 (2026-12-02)
 
 **New:**

@@ -17,7 +17,7 @@ const ADMIN_TOOLS = [
   { id: 'settings', label: 'Bot Settings',    icon: 'settings',    layout: 'settings', old: ['#exec/settings'],  can: () => !!access.exec, owner: true },
   { id: 'roles',    label: 'Roles',           icon: 'star',        layout: 'roles',    old: ['#exec/roles'],     can: () => !!access.exec, owner: true },
 ];
-const adminHref = (tab) => '#directors/administration/' + tab;
+// adminHref() lives in app.js: app.js uses it while drawing, which can happen before this file has loaded.
 const anyAdminTool = () => ADMIN_TOOLS.some((t) => { try { return t.can(); } catch { return false; } });
 
 for (const t of ADMIN_TOOLS) {

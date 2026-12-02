@@ -834,6 +834,10 @@ let caseWatch = null;
 
 // ----- Failed Mod actions: a red notice at the top for the person who asked, closed with X (gone for good) -----
 const warnText = (n) => (n ? ` · ${n} warning${n == 1 ? '' : 's'}` : '');
+// Link to an Administration tool tab. A function declaration here (not in admin-tools.js) so it exists before the
+// first draw: admin-tools.js loads after app.js.
+function adminHref(tab) { return '#directors/administration/' + tab; }
+
 async function loadFailNotices() {
   // 0.15.x: one calm line ("2 of your actions didn't go through") that expands, instead of a stack of red bars.
   // Mod actions shows these in its own list, so the line hides there.
