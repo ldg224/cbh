@@ -10,6 +10,7 @@ const CR_COLOURS = ['#2ED3C6', '#3A82D0', '#5C72FF', '#6A4FD6', '#FF3D7E', '#FF5
 const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', quiz: 'Quiz', eval: 'Practical evaluation' };
 const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', quiz: '?', eval: '★' };
 const crDept = (name) => DEPARTMENTS.find((d) => d.name === name) || { name, id: '', color: '#3a82d0' };
+let crLib = [];      // the document library (0108): CBH documents whose PDFs Claude's pipeline keeps up to date
 let crMine = false;   // true while a course is open inside My courses (#courses/<cid>), e.g. for someone outside its department
 const crRoute = (dept, rest = '') => (crMine ? `#courses${rest ? '/' + rest : ''}` : `#directors/${crDept(dept).id}/courses${rest ? '/' + rest : ''}`);
 const crSetHash = (h) => { try { history.replaceState(null, '', h); } catch { /* fine */ } };
@@ -1050,7 +1051,9 @@ async function crManage(el, dept) {
 async function crEditor(el, dept, cid) {
   crSetHash(crRoute(dept, 'edit/' + cid));
   el.innerHTML = '<div class="card"><p class="muted small">Opening the course…</p></div>';
-  const [{ data: d, error }, ranks] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept)]);
+  const [{ data: d, error }, ranks, lib] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept),
+    sb.from('doc_library').select('code,title,department,doc_path,slides_path').order('code')]);
+  crLib = (lib && lib.data) || [];
   if (error || !d) { el.innerHTML = ''; return liveError(el, error || { message: 'This course no longer exists.' }); }
   const lkey = 'cbh-coursedraft-' + cid;
   let draft = JSON.parse(JSON.stringify(d.draft || d.content || {}));
@@ -1157,6 +1160,11 @@ async function crEditor(el, dept, cid) {
       if (er) { note.textContent = 'Upload failed: ' + er.message; return; }
       Object.assign(it, { [slot + 'path']: path, [slot + 'mime']: f.type, [slot + 'name']: f.name }); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, '').replace(/ Slides$/, '');
       drawMods();
+    } else if (t.dataset.lib) {
+      const it = itemAt(t.closest('[data-i]').dataset.i), l = crLib.find((x) => x.code === t.value);
+      if (l) { Object.assign(it, { library: l.code, slides_path: l.slides_path, doc_path: l.doc_path, slides_name: `${l.code} slides`, doc_name: l.code }); if (!it.title) it.title = `${l.title} (${l.code})`; }
+      else { for (const k of ['library', 'slides_path', 'doc_path', 'slides_name', 'doc_name', 'slides_mime', 'doc_mime']) delete it[k]; }
+      drawMods();
     } else if (t.dataset.f) { crItemInput(itemAt(t.closest('[data-i]').dataset.i), t); drawMods(); }
     else return;
     changed();
@@ -1229,7 +1237,12 @@ function crItemEditor(it) {
   if (it.kind === 'slides') x += f('url', 'Google Slides link', it.url, 'placeholder="https://docs.google.com/presentation/d/…" inputmode="url"') + '<p class="app-hint">The deck must be shared as “Anyone with the link can view”. For a private deck, export it to PDF and add it as a File instead.</p>';
   if (it.kind === 'video') x += f('url', 'YouTube link', it.url, 'placeholder="https://www.youtube.com/watch?v=…" inputmode="url"');
   if (it.kind === 'link') x += f('url', 'Link', it.url, 'placeholder="https://…" inputmode="url"') + '<p class="app-hint">Google Docs links show inside the site when shared “Anyone with the link”. Members press I’ve finished.</p>';
-  if (it.kind === 'choice') x += [['slides', 'The slides (PowerPoint saved as PDF)'], ['doc', 'The document (saved as PDF)']].map(([k, l]) => `<div class="f"><span>${l}</span><input type="file" data-upload="${k}" accept=".pdf,application/pdf"><span class="app-hint ce-upnote" data-note="${k}">${it[k + '_path'] ? 'Uploaded: ' + esc(it[k + '_name'] || it[k + '_path'].split('/').pop()) : 'PDF, up to 50 MB.'}</span></div>`).join('') + '<p class="app-hint">Members choose the slides or the document. Reaching the last page of either one finishes the step.</p>';
+  if (it.kind === 'choice') {
+    // Pick a CBH document from the library (always the latest version), or upload two PDFs.
+    const lib = crLib.filter((l) => l.slides_path);
+    if (lib.length) x += `<label class="f"><span>Document</span><select data-lib="1"><option value="">Upload my own PDFs</option>${lib.map((l) => `<option value="${esc(l.code)}"${it.library === l.code ? ' selected' : ''}>${esc(l.code)}: ${esc(l.title)}</option>`).join('')}</select><span class="app-hint">${it.library ? 'Always shows the latest version of this document and its slides.' : 'Pick a CBH document to always show its latest version.'}</span></label>`;
+  }
+  if (it.kind === 'choice' && !it.library) x += [['slides', 'The slides (PowerPoint saved as PDF)'], ['doc', 'The document (saved as PDF)']].map(([k, l]) => `<div class="f"><span>${l}</span><input type="file" data-upload="${k}" accept=".pdf,application/pdf"><span class="app-hint ce-upnote" data-note="${k}">${it[k + '_path'] ? 'Uploaded: ' + esc(it[k + '_name'] || it[k + '_path'].split('/').pop()) : 'PDF, up to 50 MB.'}</span></div>`).join('') + '<p class="app-hint">Members choose the slides or the document. Reaching the last page of either one finishes the step.</p>';
   if (it.kind === 'file') x += `<div class="f"><span>File <em>(PDF, PowerPoint .pptx or image, up to 50 MB)</em></span><input type="file" data-upload="1" accept=".pdf,.pptx,image/png,image/jpeg,image/webp,image/gif"><span class="app-hint ce-upnote">${it.path ? 'Uploaded: ' + esc(it.name || it.path.split('/').pop()) : 'PDFs show slide by slide and count when they reach the last page. PowerPoints download (export to PDF to show them in the site).'}</span></div>`;
   if (it.kind === 'eval') {
     x += `<label class="f"><span>Pass level</span><select data-f="pass_level">${CR_LEVELS.map((l, i) => `<option value="${i + 1}"${(it.pass_level || 3) === i + 1 ? ' selected' : ''}>${l} or above</option>`).join('')}</select></label>

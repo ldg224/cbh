@@ -3,6 +3,11 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.54.0 (2026-12-02)
+
+**New:**
+- **Document library for courses.** A "Slides or document" step can now pick a CBH document (for example CBH-ADM-005: Administration Trainee Guide) instead of uploading two PDFs. The step then always shows the latest version of the document and its slides: whenever a document is republished, the library copy is updated too, so there's nothing to re-upload. Uploading your own PDFs still works.
+
 ## 0.53.1 (2026-12-02)
 
 **Changed:**
