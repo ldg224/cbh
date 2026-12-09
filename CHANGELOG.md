@@ -3,6 +3,21 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.56.0 (2026-12-09)
+
+**New:**
+- **Full rubric for assessors.** Each skill in a practical evaluation can describe what Not yet, Developing, Standard and Exceeding look like. Assessors see the descriptions on the level buttons while marking, and members see what the pass level looks like for each skill.
+- **Step locking.** Any course step can be set to "Opens once every step before it is done". The Administration Introduction Course's Final Exam now opens only after everything before it, including the Practical Assessment, is passed.
+
+**Changed:**
+- **Unban is for Leaders and above.** Administration Team Members can no longer unban, on Discord or on the website, and the Unban option is hidden for anyone who can't use it.
+
+**Fixed:**
+- Course slides steps now show their description ("Course slides · go to the last slide") in a course's contents.
+- Browsers now load the newest files after a release (0.55.0 kept the old links).
+
+Database change: yes (0111: `course_item_ready`; `quiz_start` and `course_item_done` check step locking). Data: unban removed from Administration Team Member.
+
 ## 0.55.0 (2026-12-09)
 
 **New:**

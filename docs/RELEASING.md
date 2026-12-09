@@ -23,6 +23,8 @@ While we're on 0.x, minor versions can change things freely.
 3. Set it in **both** places:
    - `version.js` here (`window.CBH_VERSION`), which the dashboard shows in the footer;
    - `C:\CareBeyondBot\cbh\version.py` (`VERSION`), which the bot logs when it starts.
+   Also change every `?v=` on the CSS and script links in `index.html` to the new number, so browsers load the new
+   files instead of cached ones (missed in 0.55.0).
 4. Add it to the top of **`CHANGELOG.md`**: number, date, and what changed under Added / Changed / Fixed / Removed, in
    plain words, covering both the dashboard and the bot. Say whether there is a database change.
    (The bot's `CHANGES.md` stays the detailed internal log; add to it as usual.)
