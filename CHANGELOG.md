@@ -3,6 +3,16 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.59.0 (2026-12-09)
+
+**New:**
+- **Explanations after a quick check.** Each question can carry a "Why", shown with the answers once the quiz is marked, so a wrong answer teaches the right one.
+- **Marker feedback.** When marking written answers, a Leader can add a comment on each question and an overall comment. The Trainee sees them with their result.
+- **Checklist steps.** A course step can be a list of things to tick off away from the website, such as shadowing. It's done once every box is ticked.
+- **Administration Trainee course, version 4.** Nine new slide decks built around real situations, each ending on a worked example; scenario quick checks with explanations; Practice Cases and a Practice Ticket marked with feedback; a Shadowing Log; and a new Final Exam.
+
+Database change: yes (0115: `course_attempts.feedback`; `course_mark_attempt` takes feedback; `quiz_result` gives each question's explanation and the marker's comments).
+
 ## 0.58.0 (2026-12-09)
 
 **New:**

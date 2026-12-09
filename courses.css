@@ -522,3 +522,16 @@ body.vw-lock { overflow: hidden; }
 }
 .cr-rq-h > span { white-space: nowrap; }
 .cr-mtotal .muted { margin-right: 2px; }
+
+/* 0.59.0: explanations, marker feedback, checklist steps (owner, 9 Dec 2026) */
+.cr-why { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--teal); background: var(--teal-wash); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+.cr-why-m { border-left-color: var(--blue); background: var(--raised); }
+.cr-fbk { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.cr-fbk p { margin: 4px 0 0; white-space: pre-wrap; }
+.cr-mfb { margin-top: 10px; }
+.cr-mfb textarea { width: 100%; }
+.cr-check { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.cr-check label { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14.5px; }
+.cr-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--teal-ink); flex: none; }
+.cr-check input:checked + span { color: var(--muted); }
+.cr-check label:has(input:checked) { background: var(--teal-wash); border-color: rgba(46, 211, 198, .55); }

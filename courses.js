@@ -7,8 +7,8 @@
 // (appSetHash). Code is prefixed cr / CR_ to keep clear of other pages (one shared global scope).
 const CR_LEVELS = ['Not yet', 'Developing', 'Standard', 'Exceeding'];
 const CR_COLOURS = ['#2ED3C6', '#3A82D0', '#5C72FF', '#6A4FD6', '#FF3D7E', '#FF5533', '#FFAA00', '#0D7D74'];
-const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', deck: 'Course slides', quiz: 'Quiz', eval: 'Practical evaluation' };
-const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', deck: '▣', quiz: '?', eval: '★' };
+const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', deck: 'Course slides', checklist: 'Checklist', quiz: 'Quiz', eval: 'Practical evaluation' };
+const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', deck: '▣', checklist: '☐', quiz: '?', eval: '★' };
 const crDept = (name) => DEPARTMENTS.find((d) => d.name === name) || { name, id: '', color: '#3a82d0' };
 let crLib = [];      // the Library: CBH documents kept up to date by Claude's pipeline (0108) + files staff uploaded (0109)
 let crMine = false;   // true while a course is open inside My courses (#courses/<cid>), e.g. for someone outside its department
@@ -416,6 +416,7 @@ function crStepNote(it) {
     case 'deck': return 'Course slides · go to the last slide';
     case 'quiz': return `${it.exam ? 'Exam' : 'Quiz'} · ${it.question_count || 0} questions · pass ${it.pass_pct ?? 80}% · ${it.tries ?? 3} ${(it.tries ?? 3) === 1 ? 'try' : 'tries'}`;
     case 'eval': return 'Practical evaluation · marked by an assessor';
+    case 'checklist': return 'Checklist · tick each one when you’ve done it';
     default: return '';
   }
 }
@@ -448,7 +449,18 @@ async function crStep(el, dept, c, it) {
   el.querySelector('#cr-back').onclick = () => crCourse(el, dept, c.id, '');
   const nb = el.querySelector('#cr-next'); if (nb) nb.onclick = () => crStep(el, dept, c, nxt);
   if (crWaiting(c, it)) { body.innerHTML = '<p class="muted">This opens once every step before it is done.</p>'; return; }
-  if (it.kind === 'lesson') {
+  if (it.kind === 'checklist') {
+    // Checklist (0.59.0): things to do away from the website, such as shadowing. Ticks are kept on this device; the step
+    // is done once every box is ticked.
+    const key = `cr-cl:${c.id}:${it.id}`, list = it.items || [];
+    let got; try { got = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { got = new Set(); }
+    if (done) list.forEach((_, k) => got.add(k));
+    body.innerHTML = `${it.body ? `<div class="cr-lesson">${crMarkdown(it.body)}</div>` : ''}<ul class="cr-check">${list.map((x, k) => `<li><label><input type="checkbox" data-ck="${k}"${got.has(k) ? ' checked' : ''}${done || !c.mine ? ' disabled' : ''}><span>${esc(x)}</span></label></li>`).join('')}</ul>
+      ${c.mine && !done ? `<p class="muted small" id="cr-ck-n"></p>` : ''}`;
+    const sync = () => { const n = list.length - got.size, p = body.querySelector('#cr-ck-n'); if (p) p.textContent = n ? `${n} still to do` : ''; if (!n && list.length) markDone(); };
+    body.onchange = (e) => { const b = e.target.closest('[data-ck]'); if (!b) return; b.checked ? got.add(+b.dataset.ck) : got.delete(+b.dataset.ck); try { localStorage.setItem(key, JSON.stringify([...got])); } catch { /* private mode */ } sync(); };
+    sync();
+  } else if (it.kind === 'lesson') {
     body.innerHTML = `<div class="cr-lesson">${crMarkdown(it.body)}</div><div class="cr-end" aria-hidden="true"></div>`;
     const io = new IntersectionObserver((ents) => { if (ents.some((x) => x.isIntersecting)) { io.disconnect(); markDone(); } });
     io.observe(body.querySelector('.cr-end'));
@@ -866,11 +878,13 @@ function crResultHtml(r) {
   if (r.status === 'marking') return `<div class="cr-held"><strong>Submitted.</strong><span>Results usually within ${esc(r.results_in || 'a few days')}.</span></div>`;
   if (r.status === 'ended') return crEndedHtml(r.ended_reason);
   return `<div class="cr-score"><b>${r.score} / ${r.max_score}</b><span class="cr-pill ${r.passed ? 'done' : 'late'}">${r.passed ? 'Passed' : 'Not passed'}</span><span class="muted">Pass mark ${r.pass_pct}%</span></div>
+    ${r.feedback ? `<div class="cr-fbk"><strong>Feedback${r.marked_by ? ' from ' + esc(cleanName(r.marked_by)) : ''}</strong><p>${esc(r.feedback)}</p></div>` : ''}
     ${r.review ? `<div class="cr-review">${r.review.map((q, i) => {
       const opts = (q.options || []), key = new Set((q.key || []).map(String)), ans = Array.isArray(q.answer) ? q.answer.map(String) : q.answer != null ? [String(q.answer)] : [];
       return `<div class="cr-rq"><div class="cr-rq-h"><strong>${i + 1}. ${esc(q.text)}</strong><span class="muted small">${q.got ?? 0} / ${q.points}</span></div>
         ${opts.length ? `<ul>${opts.map((o) => `<li class="${key.has(String(o.id)) ? 'right' : ans.includes(String(o.id)) ? 'wrong' : ''}">${esc(o.text)}${key.has(String(o.id)) ? ' ✓' : ''}${ans.includes(String(o.id)) ? ' <em>(your answer)</em>' : ''}</li>`).join('')}</ul>`
-          : `<p class="muted small">Your answer: ${esc(q.answer || '–')}${(q.accepted || []).length ? ` · Accepted: ${esc(q.accepted.join(', '))}` : ''}</p>`}</div>`;
+          : `<p class="muted small">Your answer: ${esc(q.answer || '–')}${(q.accepted || []).length ? ` · Accepted: ${esc(q.accepted.join(', '))}` : ''}</p>`}
+        ${q.why ? `<p class="cr-why"><strong>Why:</strong> ${esc(q.why)}</p>` : ''}${q.feedback ? `<p class="cr-why cr-why-m"><strong>Marker:</strong> ${esc(q.feedback)}</p>` : ''}</div>`;
     }).join('')}</div>` : ''}`;
 }
 function crQuizRun(body, q, after, lockBox) {
@@ -1201,8 +1215,10 @@ async function crMarking(el, dept, focus = '') {
         return `<div class="cr-rq"><div class="cr-rq-h"><strong>${i + 1}. ${esc(q.text)}</strong><span class="muted small">${pts} ${pts == 1 ? 'pt' : 'pts'}</span></div>
           <p class="cr-ans">${esc(shown || '–')}</p>
           ${auto && right ? `<p class="muted small">Answer: ${esc(right)}</p>` : ''}${!auto && q.model ? `<p class="muted small">Model answer: ${esc(q.model)}</p>` : ''}
-          <label class="cr-markin">Mark <input type="number" inputmode="decimal" min="0" max="${pts}" step="0.5" data-mq="${esc(q.id)}" data-max="${pts}"${auto ? ` value="${a.marks[q.id]}" data-auto="${a.marks[q.id]}"` : ''} required> / ${pts}${auto ? '<span class="cr-auto">Auto</span>' : ''}</label></div>`;
+          <label class="cr-markin">Mark <input type="number" inputmode="decimal" min="0" max="${pts}" step="0.5" data-mq="${esc(q.id)}" data-max="${pts}"${auto ? ` value="${a.marks[q.id]}" data-auto="${a.marks[q.id]}"` : ''} required> / ${pts}${auto ? '<span class="cr-auto">Auto</span>' : ''}</label>
+          ${auto ? '' : `<label class="f cr-mfb"><span>Feedback <em>(optional, they see it)</em></span><textarea rows="2" maxlength="1000" data-fq="${esc(q.id)}"></textarea></label>`}</div>`;
       }).join('')}
+      <label class="f cr-mfb"><span>Overall feedback <em>(optional, they see it)</em></span><textarea rows="2" maxlength="1500" data-fq="_overall"></textarea></label>
       <p class="error" hidden></p>
       <div class="cr-step-foot"><span class="cr-mtotal" data-total></span><span class="sp"></span><button type="button" class="refresh" data-submit="${a.id}">Send marks</button></div></section>`).join('')
     : '<div class="card ma-empty"><strong>Nothing to mark.</strong></div>'}`;
@@ -1229,7 +1245,8 @@ async function crMarking(el, dept, focus = '') {
     card.querySelectorAll('[data-mq]').forEach((i) => { if (i.value !== '') marks[i.dataset.mq] = +i.value; });
     if (card.querySelector('[data-mq].bad')) { const p = card.querySelector('.error'); p.textContent = 'Marks go from 0 to the question’s points, in halves.'; p.hidden = false; return; }
     b.disabled = true;
-    const { error: er } = await sb.rpc('course_mark_attempt', { attempt_id: +b.dataset.submit, marks });
+    const feedback = {}; card.querySelectorAll('[data-fq]').forEach((x) => { if (x.value.trim()) feedback[x.dataset.fq] = x.value.trim(); });
+    const { error: er } = await sb.rpc('course_mark_attempt', { attempt_id: +b.dataset.submit, marks, feedback });
     if (er) { b.disabled = false; const p = card.querySelector('.error'); p.textContent = er.message; p.hidden = false; return; }
     card.innerHTML = '<p class="cr-markdone">Marked. They’ve been sent their result.</p>';
     window.deskReloadTodo?.();
@@ -1529,6 +1546,7 @@ async function crLibrary(it, dept, onPick, opener) {
 function crNewItem(kind) {
   const it = { id: crUid('s'), kind, title: '' };
   if (kind === 'lesson') it.body = '';
+  if (kind === 'checklist') Object.assign(it, { body: '', items: [] });
   if (['slides', 'link', 'video'].includes(kind)) it.url = '';
   if (kind === 'quiz') Object.assign(it, { exam: false, pass_pct: 80, tries: 3, wait_hours: 0, reveal: 'after', results_in: '3 days', questions: [crNewQ('single')] });
   if (kind === 'eval') Object.assign(it, { pass_level: 3, competencies: [{ id: crUid('k'), text: '' }] });
@@ -1549,6 +1567,8 @@ function crItemEditor(it) {
   const f = (name, label, val, extra = '') => `<label class="f"><span>${label}</span><input data-f="${name}" value="${esc(val ?? '')}" ${extra}></label>`;
   let x = f('title', 'Title', it.title, 'maxlength="160"');
   x += `<label class="app-switch"><input type="checkbox" data-f="after_all"${it.after_all ? ' checked' : ''}> Opens once every step before it is done</label>`;
+  if (it.kind === 'checklist') x += `<label class="f"><span>Introduction <em>(optional)</em></span><textarea data-f="body" rows="3" maxlength="5000">${esc(it.body || '')}</textarea></label>
+    <label class="f"><span>Things to tick <em>(one per line)</em></span><textarea data-f="items" rows="6" maxlength="5000">${esc((it.items || []).join('\n'))}</textarea></label>`;
   if (it.kind === 'lesson') x += `<label class="f"><span>Lesson <em>(# heading, - list, **bold**, [link](https://…), ![picture](https://…))</em></span><textarea data-f="body" rows="10" maxlength="60000">${esc(it.body || '')}</textarea></label>`;
   if (it.kind === 'slides') x += f('url', 'Google Slides link', it.url, 'placeholder="https://docs.google.com/presentation/d/…" inputmode="url"') + '<p class="app-hint">The deck must be shared as “Anyone with the link can view”. For a private deck, export it to PDF and add it as a File instead.</p>';
   if (it.kind === 'video') x += f('url', 'YouTube link', it.url, 'placeholder="https://www.youtube.com/watch?v=…" inputmode="url"');
@@ -1599,6 +1619,7 @@ function crQEditor(q, qi) {
       ${q.type === 'truefalse' ? '' : `<button type="button" class="ghost small-btn" data-optadd="1" data-qi="${qi}">+ Choice</button>`}<span class="app-hint">Tick the right answer${q.type === 'multi' ? 's' : ''} (the answer key).</span></div>` : ''}
     ${q.type === 'short' ? `<label class="f"><span>Accepted answers <em>(comma separated; leave empty for a person to mark)</em></span><input data-f="accepted" value="${esc((q.accepted || []).join(', '))}" maxlength="500"></label>` : ''}
     ${q.type === 'long' ? `<label class="f"><span>Model answer for markers <em>(optional, never shown to candidates)</em></span><textarea data-f="model" rows="2" maxlength="2000">${esc(q.model || '')}</textarea></label>` : ''}
+    <label class="f"><span>Why <em>(optional, shown with the answers)</em></span><textarea data-f="why" rows="2" maxlength="1000">${esc(q.why || '')}</textarea></label>
   </div>`;
 }
 function crItemInput(it, t) {
@@ -1606,6 +1627,7 @@ function crItemInput(it, t) {
   const num = (v) => (v === '' ? null : +v);
   switch (f) {
     case 'title': case 'body': case 'url': case 'results_in': case 'reveal': it[f] = t.value; break;
+    case 'items': it.items = t.value.split('\n').map((s) => s.trim()).filter(Boolean); break;
     case 'after_all': if (t.checked) it.after_all = true; else delete it.after_all; break;
     case 'exam': it.exam = t.checked; if (it.exam && (!it.lock || it.lock === 'off')) it.lock = 'phones'; break;
     case 'lock': it.lock = t.value; break;
@@ -1618,6 +1640,7 @@ function crItemInput(it, t) {
     case 'opt': q.options[+t.dataset.o].text = t.value; break;
     case 'accepted': q.accepted = t.value.split(',').map((s) => s.trim()).filter(Boolean); break;
     case 'model': q.model = t.value; break;
+    case 'why': q.why = t.value; break;
     default: break;
   }
 }
