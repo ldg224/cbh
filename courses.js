@@ -75,6 +75,7 @@ function crTab(el, dept, sub) {
   const [a, b] = String(sub).split('/');
   if (a === 'marking' && crCanAssess(dept)) return crMarking(el, dept, b || '');
   if (a === 'trainees' && (crCanAssess(dept) || crCanEdit(dept))) return crTrainees(el, dept, b || '');
+  if (a === 'report' && crCanAssess(dept)) return crNewReport(el, dept, b || '');
   if (a === 'edit' && b && crCanEdit(dept)) return crEditor(el, dept, b);
   if (a === 'manage' && crCanEdit(dept)) return crManage(el, dept);
   if (/^[0-9a-f-]{36}$/.test(a || '')) return crCourse(el, dept, a, b || '');
@@ -116,7 +117,7 @@ async function crDeskCard(box, dept) {
   const row = (f, h, s, btn) => `<div class="cr-todo">${f}<div class="cr-todo-m"><strong>${h}</strong><span>${s}</span></div>${btn}</div>`;
   const n = marks.length + prs.length;
   box.insertAdjacentHTML('afterbegin', `<section class="card cr-desk"><div class="dp-head"><h2>Needs Doing</h2>${n ? `<span class="cr-pill late">${n}</span>` : ''}<span class="sp"></span>
-      <button type="button" class="ghost small-btn" data-go="trainees">Trainee progress</button></div>
+      <button type="button" class="ghost small-btn" data-go="report">New practical report</button><button type="button" class="ghost small-btn" data-go="trainees">Trainee progress</button></div>
     ${n ? `<div class="cr-todos">
       ${marks.map((a) => row(face({ name: a.name, discordId: a.discord_id, avatarUrl: a.avatar_url, size: 's' }), `Mark ${esc(a.title)}`,
         `${esc(cleanName(a.name))} · sent ${esc(when(a.submitted_at))}`, `<button type="button" class="refresh small-btn" data-go="marking/${a.attempt_id}">Mark</button>`)).join('')}
@@ -153,7 +154,7 @@ async function crTrainees(el, dept, cid) {
     const done = (it) => (it.kind === 'quiz' ? (r.quizzes || []).some((a) => a.item_id === it.id && a.passed)
       : it.kind === 'eval' ? (r.evaluations || []).some((e) => e.item_id === it.id && e.status === 'submitted' && e.passed) : (r.done || []).includes(it.id));
     const next = items.find((it) => !done(it)), marking = (r.quizzes || []).find((a) => a.status === 'marking');
-    const failedEval = next && next.kind === 'eval' && (r.evaluations || []).some((e) => e.item_id === next.id && e.status === 'submitted' && !e.passed);
+    const failedEval = next && next.kind === 'eval' && !!crLastEval(r.evaluations, next.id);
     const failedQuiz = next && next.kind === 'quiz' && (r.quizzes || []).some((a) => a.item_id === next.id && a.status === 'marked' && !a.passed);
     const self = r.discord_id === myDiscordId;
     let st, pr, btn = '';
@@ -169,7 +170,7 @@ async function crTrainees(el, dept, cid) {
   const need = people.filter((p) => p.pr <= 1).length;
   el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>Courses</button>
     <section class="card cr-trn">
-      <div class="dp-head"><h2>Trainee Progress</h2>${need ? `<span class="cr-pill late">${need} need${need === 1 ? 's' : ''} you</span>` : ''}</div>
+      <div class="dp-head"><h2>Trainee Progress</h2>${need ? `<span class="cr-pill late">${need} need${need === 1 ? 's' : ''} you</span>` : ''}<span class="sp"></span>${crCanAssess(dept) ? `<button type="button" class="ghost small-btn" data-go="report/${esc(cid)}">New practical report</button>` : ''}</div>
       ${courses.length > 1 ? `<div class="cr-trn-cs" role="group" aria-label="Course">${courses.map((x) => `<button type="button" class="chip${x.id === cid ? ' on' : ''}" data-tc="${esc(x.id)}" aria-pressed="${x.id === cid}">${esc(x.title)}</button>`).join('')}</div>` : `<p class="muted small">${esc(c ? c.title : '')}</p>`}
       ${people.length ? `<div class="cr-trn-list">${people.map((p) => `<div class="cr-trn-row">
         ${face({ name: p.r.name, discordId: p.r.discord_id, avatarUrl: p.r.avatar_url, size: 'm' })}
@@ -185,6 +186,42 @@ async function crTrainees(el, dept, cid) {
     const tc = e.target.closest('[data-tc]'); if (tc) return crTrainees(el, dept, tc.dataset.tc);
     const g = e.target.closest('[data-go]'); if (g) return crTab(el, dept, g.dataset.go);
     const as = e.target.closest('[data-assess]'); if (as) { const [a, b, w, ag] = as.dataset.assess.split(':'); return crAssessGo(el, dept, a, b, w, ag === '1'); }
+  };
+}
+
+// New practical report (0114): pick the course, the practical and the person, then fill in the report (an assessment
+// or extra feedback, with the date and time it happened). Anyone on the course can be picked, wherever they're up to.
+async function crNewReport(el, dept, cid = '', iid = '') {
+  el.innerHTML = '<div class="card"><p class="muted small">Loading…</p></div>';
+  const { data: list } = await sb.rpc('course_list', { dept });
+  const views = (await Promise.all((list || []).map((x) => sb.rpc('course_view', { cid: x.id }).then((r) => r.data, () => null)))).filter(Boolean);
+  const courses = views.filter((c) => crItems(c).some((it) => it.kind === 'eval'));
+  if (!courses.length) { el.innerHTML = '<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>Courses</button><div class="card ma-empty"><strong>No course has a practical yet.</strong></div>'; el.querySelector('#cr-back').onclick = () => crGrid(el, dept); return; }
+  const c = courses.find((x) => x.id === cid) || courses[0];
+  crSetHash(crRoute(dept, 'report/' + c.id));
+  const evals = crItems(c).filter((it) => it.kind === 'eval');
+  let it = evals.find((x) => x.id === iid) || evals[0];
+  const { data: rows } = await sb.rpc('course_progress_report', { cid: c.id });
+  const people = (rows || []).filter((r) => r.discord_id !== myDiscordId).sort((a, b) => cleanName(a.name || '').localeCompare(cleanName(b.name || '')));
+  const stand = (r) => { const ev = crLastEval(r.evaluations, it.id); return ev ? (ev.passed ? ['Passed', 'done'] : ['Not passed yet', 'due']) : ['No report yet', 'soon']; };
+  el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>Courses</button>
+    <section class="card cr-nr">
+      <div class="dp-head"><h2>New Practical Report</h2></div>
+      ${courses.length > 1 ? `<div class="cr-trn-cs" role="group" aria-label="Course">${courses.map((x) => `<button type="button" class="chip${x.id === c.id ? ' on' : ''}" data-nc="${esc(x.id)}" aria-pressed="${x.id === c.id}">${esc(x.title)}</button>`).join('')}</div>` : `<p class="muted small">${esc(c.title)}</p>`}
+      ${evals.length > 1 ? `<label class="f"><span>Practical</span><select id="cr-nr-it">${evals.map((x) => `<option value="${esc(x.id)}"${x.id === it.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>` : `<p class="cr-nr-it"><strong>${esc(it.title)}</strong></p>`}
+      <label class="f"><span>Who it’s for</span><input type="search" id="cr-nr-q" placeholder="Search names" autocomplete="off"></label>
+      <div class="cr-nr-list" id="cr-nr-list">${people.length ? people.map((r) => { const [s, k] = stand(r); return `<button type="button" class="cr-nr-p" data-who="${esc(r.discord_id)}" data-n="${esc(cleanName(r.name || '').toLowerCase())}">
+        ${face({ name: r.name, discordId: r.discord_id, avatarUrl: r.avatar_url, size: 's' })}<span class="cr-todo-m"><strong>${esc(cleanName(r.name || r.discord_id))}</strong><span>${esc(r.rank || '')}</span></span><span class="cr-pill ${k}">${s}</span></button>`; }).join('') : '<p class="muted small">Nobody is on this course yet.</p>'}</div>
+      <p class="muted small" id="cr-nr-none" hidden>No one matches that name.</p>
+    </section>`;
+  loadFaces(el);
+  el.querySelector('#cr-back').onclick = () => crGrid(el, dept);
+  const q = el.querySelector('#cr-nr-q');
+  q.oninput = () => { const v = q.value.trim().toLowerCase(); let n = 0; el.querySelectorAll('[data-who]').forEach((b) => { const on = !v || b.dataset.n.includes(v); b.hidden = !on; n += on; }); el.querySelector('#cr-nr-none').hidden = !!n || !people.length; };
+  const sel = el.querySelector('#cr-nr-it'); if (sel) sel.onchange = () => crNewReport(el, dept, c.id, sel.value);
+  el.onclick = (e) => {
+    const nc = e.target.closest('[data-nc]'); if (nc) return crNewReport(el, dept, nc.dataset.nc);
+    const w = e.target.closest('[data-who]'); if (w) return crEvalForm(el, dept, c, it, w.dataset.who, true);
   };
 }
 
@@ -257,9 +294,14 @@ async function crLoadRanks(dept) {
 }
 
 // ---------- inside a course ----------
+// Practical reports (0114) are assessments (count towards passing) or extra feedback (never count). The latest
+// assessment is the one that stands.
+const crIsFb = (e) => e && e.purpose === 'feedback';
+const crLastEval = (list, id) => (list || []).filter((e) => e.item_id === id && e.status !== 'draft' && !crIsFb(e)).pop();
+const crFbEvals = (list, id) => (list || []).filter((e) => e.item_id === id && e.status !== 'draft' && crIsFb(e));
 // Done for me: quizzes passed, evaluations passed, other steps ticked.
 const crIsDone = (c, it) => (it.kind === 'quiz' ? (c.attempts || []).some((a) => a.item_id === it.id && a.passed)
-  : it.kind === 'eval' ? !!(c.evaluations || []).find((e) => e.item_id === it.id)?.passed : (c.done || []).includes(it.id));
+  : it.kind === 'eval' ? (c.evaluations || []).some((e) => e.item_id === it.id && e.passed) : (c.done || []).includes(it.id));
 // A step set to "Opens once every step before it is done" (after_all, 0111) stays shut until then. The database checks it too.
 const crWaiting = (c, it) => { if (!it.after_all || !c.mine) return false; const all = crItems(c); return all.slice(0, all.findIndex((x) => x.id === it.id)).some((x) => !crIsDone(c, x)); };
 async function crCourse(el, dept, cid, stepId) {
@@ -272,7 +314,7 @@ async function crCourse(el, dept, cid, stepId) {
   const done = new Set(c.done || []);
   const passedQuiz = (id) => (c.attempts || []).some((a) => a.item_id === id && a.passed);
   const heldQuiz = (id) => (c.attempts || []).some((a) => a.item_id === id && a.status === 'marking');
-  const evalOf = (id) => (c.evaluations || []).find((e) => e.item_id === id);
+  const evalOf = (id) => crLastEval(c.evaluations, id);
   const isDone = (it) => (it.kind === 'quiz' ? passedQuiz(it.id) : it.kind === 'eval' ? !!evalOf(it.id)?.passed : done.has(it.id));
   const next = !c.lock && c.mine ? crItems(c).find((it) => !isDone(it)) : null;
   const due = c.due_at ? new Date(c.due_at) : null;
@@ -331,7 +373,7 @@ async function crCourse(el, dept, cid, stepId) {
           ${quizzes.map((q) => { const t = (r.quizzes || []).filter((x) => x.item_id === q.id); const best = t.filter((x) => x.status === 'marked').sort((x, y) => (y.score || 0) - (x.score || 0))[0];
             const ended = t.filter((x) => x.status === 'ended'), locked = t.filter((x) => x.lock && x.lock !== 'off');
             return `<td>${t.some((x) => x.status === 'marking') ? '<span class="cr-pill due">To mark</span>' : best ? `${best.score} / ${best.max_score}${best.passed ? '' : ' <span class="cr-pill late">Not passed</span>'}` : '–'}${ended.length ? ` <span class="cr-pill late" title="${esc(ended.map((x) => x.ended_reason).join('; '))}">${ended.length} ended</span>` : ''}${locked.length && (c.can_assess || c.can_edit) ? ` <button type="button" class="linkish cr-try" data-log="${locked[locked.length - 1].id}">Exit Log</button>` : ''}${c.can_assess || c.can_edit ? ` <button type="button" class="linkish cr-try" data-try="${esc(q.id)}:${esc(r.discord_id)}" title="Give another try">+1 try</button>` : ''}</td>`; }).join('')}
-          ${evals.map((e) => { const ev = (r.evaluations || []).find((x) => x.item_id === e.id && x.status === 'submitted');
+          ${evals.map((e) => { const ev = crLastEval(r.evaluations, e.id);
             return `<td>${ev ? `<span class="cr-pill ${ev.passed ? 'done' : 'due'}">${ev.passed ? 'Passed' : 'Not yet'}</span>` : '–'}${c.can_assess ? ` <button type="button" class="linkish" data-eval="${esc(e.id)}:${esc(r.discord_id)}">${ev ? 'View' : 'Evaluate'}</button>` : ''}</td>`; }).join('')}
         </tr>`;
       }).join('')}</tbody></table></div>` : '<div class="card"><p class="muted small">Nobody is on this course yet.</p></div>';
@@ -450,10 +492,14 @@ async function crStep(el, dept, c, it) {
   } else if (it.kind === 'quiz') {
     crQuiz(el, body, dept, c, it);
   } else if (it.kind === 'eval') {
-    const ev = (c.evaluations || []).find((x) => x.item_id === it.id);
-    body.innerHTML = ev ? crEvalResult(it, ev) : `<p class="muted">An assessor will observe you and fill in this evaluation. You’ll see the result here.</p>
-      <ul class="cr-comps">${(it.competencies || []).map((k) => `<li>${esc(k.text)}${(k.levels || [])[(it.pass_level || 3) - 1] ? `<span class="cr-comp-d">${esc(CR_LEVELS[(it.pass_level || 3) - 1])}: ${esc(k.levels[(it.pass_level || 3) - 1])}</span>` : ''}</li>`).join('')}</ul>`;
-    if (c.can_assess) body.insertAdjacentHTML('beforeend', '<p class="muted small">Assessors: open the Progress tab to evaluate someone.</p>');
+    const ev = crLastEval(c.evaluations, it.id), fbs = crFbEvals(c.evaluations, it.id).reverse();
+    body.innerHTML = (ev ? crEvalResult(it, ev) : `<p class="muted">An assessor will observe you and fill in this evaluation. You’ll see the result here.</p>
+      <ul class="cr-comps">${(it.competencies || []).map((k) => `<li>${esc(k.text)}${(k.levels || [])[(it.pass_level || 3) - 1] ? `<span class="cr-comp-d">${esc(CR_LEVELS[(it.pass_level || 3) - 1])}: ${esc(k.levels[(it.pass_level || 3) - 1])}</span>` : ''}</li>`).join('')}</ul>`)
+      + fbs.map((f) => `<div class="cr-fb">${crEvalResult(it, f)}</div>`).join('');
+    if (c.can_assess) {
+      body.insertAdjacentHTML('beforeend', '<div class="cr-step-foot"><span class="sp"></span><button type="button" class="ghost" data-newrep>New practical report</button></div>');
+      body.querySelector('[data-newrep]').onclick = () => crNewReport(el, dept, c.id, it.id);
+    }
   }
 }
 
@@ -1080,21 +1126,29 @@ async function crAssignDialog(c, dept, after) {
 
 // ---------- practical evaluations ----------
 function crEvalResult(it, ev) {
-  return `<div class="cr-score"><span class="cr-pill ${ev.passed ? 'done' : 'due'}">${ev.passed ? 'Passed' : 'Not passed yet'}</span><span class="muted">Assessed by ${esc(cleanName(ev.assessor || ''))}${ev.submitted_at ? ' · ' + esc(crDate(ev.submitted_at)) : ''}</span></div>
+  const fb = crIsFb(ev), at = ev.observed_at || ev.submitted_at;
+  return `<div class="cr-score">${fb ? '<span class="cr-pill asg">Extra feedback</span>' : `<span class="cr-pill ${ev.passed ? 'done' : 'due'}">${ev.passed ? 'Passed' : 'Not passed yet'}</span>`}<span class="muted">${fb ? 'From' : 'Assessed by'} ${esc(cleanName(ev.assessor || ev.assessor_name || ''))}${at ? ' · ' + esc(crDate(at)) : ''}</span></div>
     <div class="cr-table-wrap"><table class="cr-table"><thead><tr><th>Competency</th><th>Level</th><th>Comment</th></tr></thead><tbody>
     ${(it.competencies || []).map((k) => { const lv = +(ev.levels || {})[k.id]; return `<tr><td>${esc(k.text)}</td><td><span class="cr-lvl l${lv}">${esc(CR_LEVELS[lv - 1] || '–')}</span></td><td class="muted">${esc((ev.comments || {})[k.id] || '')}</td></tr>`; }).join('')}
     </tbody></table></div>${(ev.comments || {})._overall ? `<p class="cr-overall">${esc(ev.comments._overall)}</p>` : ''}`;
 }
-async function crEvalForm(el, dept, c, it, who, again = false) {
-  const { data: ex } = await sb.rpc('course_eval_get', { cid: c.id, iid: it.id, who });
+async function crEvalForm(el, dept, c, it, who, again = false, purpose = 'assessment') {
+  const { data: ex0 } = await sb.rpc('course_eval_get', { cid: c.id, iid: it.id, who });
+  const ex = purpose === 'feedback' ? null : ex0;   // a feedback report always starts fresh
   const { data: rows } = await sb.rpc('course_progress_report', { cid: c.id });
   const person = (rows || []).find((r) => r.discord_id === who) || {};
   const levels = Object.assign({}, ex && ex.status === 'draft' ? ex.levels : {}), comments = Object.assign({}, ex && ex.status === 'draft' ? ex.comments : {});
   const done = !again && ex && ex.status === 'submitted';   // again (0113): a fresh report after one that didn't pass
   const need = it.pass_level || 3;
+  const pad = (n) => String(n).padStart(2, '0'), d0 = ex && ex.status === 'draft' && ex.observed_at ? new Date(ex.observed_at) : new Date();
+  const localNow = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}T${pad(d0.getHours())}:${pad(d0.getMinutes())}`;
   el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>${esc(c.title)}</button>
     <section class="card cr-step"><div class="cr-eval-h"><h2 class="cr-step-h">${esc(it.title)}</h2><span class="cr-pill aud">${esc(cleanName(person.name || who))}${person.rank ? ' · ' + esc(person.rank) : ''}</span></div>
     ${done ? crEvalResult(it, Object.assign({ assessor: ex.assessor_name }, ex)) : `
+    <div class="cr-ev-meta">
+      <div class="f"><span>Report</span><div class="cr-seg" role="group" aria-label="Report"><button type="button" data-pur="assessment" aria-pressed="${purpose !== 'feedback'}">Assessment</button><button type="button" data-pur="feedback" aria-pressed="${purpose === 'feedback'}">Extra feedback</button></div></div>
+      <label class="f"><span>Date and time</span><input type="datetime-local" id="cr-evwhen" value="${localNow}" max="${localNow.slice(0, 10)}T23:59"></label>
+    </div>
     <div class="cr-table-wrap"><table class="cr-table cr-rubric"><thead><tr><th>Competency</th>${CR_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
       ${(it.competencies || []).map((k) => `<tr data-k="${esc(k.id)}"><td><strong>${esc(k.text)}</strong><textarea class="cr-cmt" rows="1" maxlength="500" placeholder="Comment (optional)">${esc(comments[k.id] || '')}</textarea></td>
         ${CR_LEVELS.map((l, i) => `<td><button type="button" class="cr-lvl-btn l${i + 1}${+levels[k.id] === i + 1 ? ' on' : ''}${(k.levels || [])[i] ? ' has-d' : ''}" data-lv="${i + 1}" aria-pressed="${+levels[k.id] === i + 1}"><span class="cr-lvl-n">${l}</span>${(k.levels || [])[i] ? `<span class="cr-lvl-d">${esc(k.levels[i])}</span>` : ''}</button></td>`).join('')}</tr>`).join('')}
@@ -1105,9 +1159,12 @@ async function crEvalForm(el, dept, c, it, who, again = false) {
     </section>`;
   el.querySelector('#cr-back').onclick = () => crCourse(el, dept, c.id, '');
   if (done) return;
-  const state = () => { const below = (it.competencies || []).filter((k) => !levels[k.id] || +levels[k.id] < need).length; el.querySelector('#cr-evstate').textContent = below ? `Not passed yet: ${below} below ${CR_LEVELS[need - 1]}` : 'Passes'; el.querySelector('#cr-evstate').className = 'cr-pill ' + (below ? 'due' : 'done'); };
+  const state = () => { if (purpose === 'feedback') { const s = el.querySelector('#cr-evstate'); s.textContent = 'Doesn’t count towards passing'; s.className = 'cr-pill asg'; return; }
+    const below = (it.competencies || []).filter((k) => !levels[k.id] || +levels[k.id] < need).length; el.querySelector('#cr-evstate').textContent = below ? `Not passed yet: ${below} below ${CR_LEVELS[need - 1]}` : 'Passes'; el.querySelector('#cr-evstate').className = 'cr-pill ' + (below ? 'due' : 'done'); };
   state();
   el.onclick = async (e) => {
+    const pu = e.target.closest('[data-pur]');
+    if (pu) { purpose = pu.dataset.pur; el.querySelectorAll('[data-pur]').forEach((x) => x.setAttribute('aria-pressed', String(x === pu))); el.querySelector('#cr-evstate').className = 'cr-pill due'; state(); return; }
     const b = e.target.closest('[data-lv]');
     if (b) { const k = b.closest('[data-k]').dataset.k; levels[k] = +b.dataset.lv; b.closest('tr').querySelectorAll('[data-lv]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }); state(); return; }
     const sv = e.target.closest('#cr-evsave, #cr-evsubmit');
@@ -1115,7 +1172,8 @@ async function crEvalForm(el, dept, c, it, who, again = false) {
     el.querySelectorAll('[data-k]').forEach((r) => { comments[r.dataset.k] = r.querySelector('.cr-cmt').value.trim(); });
     comments._overall = el.querySelector('#cr-overall').value.trim();
     sv.disabled = true;
-    const { error } = await sb.rpc('course_eval_save', { cid: c.id, iid: it.id, who, levels, comments, submit: sv.id === 'cr-evsubmit', observed_on: null });
+    const w = el.querySelector('#cr-evwhen').value, observed = w ? new Date(w).toISOString() : null;
+    const { error } = await sb.rpc('course_eval_save', { cid: c.id, iid: it.id, who, levels, comments, submit: sv.id === 'cr-evsubmit', observed_on: null, purpose, observed_at: observed });
     sv.disabled = false;
     const er = el.querySelector('#cr-everr');
     if (error) { er.textContent = error.message; er.hidden = false; return; }
@@ -1135,23 +1193,41 @@ async function crMarking(el, dept, focus = '') {
     ${list.length ? list.map((a) => `<section class="card cr-mark" data-a="${a.id}">
       <div class="cr-eval-h"><h2 class="cr-step-h">${esc(a.quiz)} <span class="muted small">· ${esc(a.course)}</span></h2><span class="cr-pill aud">${esc(cleanName(a.name))}</span><span class="muted small">Sent ${esc(when(a.submitted_at))}</span></div>
       ${(a.questions || []).filter((q) => q.type !== 'section').map((q, i) => {
-        const auto = a.marks && q.id in a.marks, ans = (a.answers || {})[q.id];
-        const shown = Array.isArray(ans) ? ans.map((id) => (q.options || []).find((o) => o.id === id)?.text || id).join(', ') : (q.options || []).find((o) => o.id === ans)?.text || ans;
-        return `<div class="cr-rq"><div class="cr-rq-h"><strong>${i + 1}. ${esc(q.text)}</strong><span class="muted small">${q.points ?? 1} pts</span></div>
+        // Every mark can be changed (0114): automatic marks are filled in, written answers start empty. Halves allowed.
+        const auto = a.marks && q.id in a.marks, ans = (a.answers || {})[q.id], pts = q.points ?? 1;
+        const txt = (id) => (q.options || []).find((o) => o.id === id)?.text || id;
+        const shown = Array.isArray(ans) ? ans.map(txt).join(', ') : (q.options || []).find((o) => o.id === ans)?.text || ans;
+        const right = Array.isArray(q.key) && q.key.length ? q.key.map(txt).join(', ') : (q.accepted || []).join(' / ');
+        return `<div class="cr-rq"><div class="cr-rq-h"><strong>${i + 1}. ${esc(q.text)}</strong><span class="muted small">${pts} ${pts == 1 ? 'pt' : 'pts'}</span></div>
           <p class="cr-ans">${esc(shown || '–')}</p>
-          ${auto ? `<p class="muted small">Marked automatically: ${a.marks[q.id]} / ${q.points ?? 1}</p>` : `${q.model ? `<p class="muted small">Model answer: ${esc(q.model)}</p>` : ''}
-            <label class="cr-markin">Mark <input type="number" min="0" max="${q.points ?? 1}" step="0.5" data-mq="${esc(q.id)}" required> / ${q.points ?? 1}</label>`}</div>`;
+          ${auto && right ? `<p class="muted small">Answer: ${esc(right)}</p>` : ''}${!auto && q.model ? `<p class="muted small">Model answer: ${esc(q.model)}</p>` : ''}
+          <label class="cr-markin">Mark <input type="number" inputmode="decimal" min="0" max="${pts}" step="0.5" data-mq="${esc(q.id)}" data-max="${pts}"${auto ? ` value="${a.marks[q.id]}" data-auto="${a.marks[q.id]}"` : ''} required> / ${pts}${auto ? '<span class="cr-auto">Auto</span>' : ''}</label></div>`;
       }).join('')}
       <p class="error" hidden></p>
-      <div class="cr-step-foot"><span class="sp"></span><button type="button" class="refresh" data-submit="${a.id}">Send marks</button></div></section>`).join('')
+      <div class="cr-step-foot"><span class="cr-mtotal" data-total></span><span class="sp"></span><button type="button" class="refresh" data-submit="${a.id}">Send marks</button></div></section>`).join('')
     : '<div class="card ma-empty"><strong>Nothing to mark.</strong></div>'}`;
   el.querySelector('#cr-back').onclick = () => crGrid(el, dept);
   const fc = focus && el.querySelector(`[data-a="${CSS.escape(String(focus))}"]`);
-  if (fc) { fc.classList.add('cr-focus'); fc.scrollIntoView({ block: 'start' }); fc.querySelector('[data-mq]')?.focus({ preventScroll: true }); }
+  if (fc) { fc.classList.add('cr-focus'); fc.scrollIntoView({ block: 'start' }); (fc.querySelector('[data-mq]:not([data-auto])') || fc.querySelector('[data-mq]'))?.focus({ preventScroll: true }); }
+  // Running total and whether it passes, as marks are typed.
+  const total = (card) => {
+    const a = list.find((x) => String(x.id) === card.dataset.a); if (!a) return;
+    let sum = 0, gaps = 0;
+    card.querySelectorAll('[data-mq]').forEach((i) => {
+      const v = i.value === '' ? null : +i.value, bad = v != null && (v < 0 || v > +i.dataset.max || v * 2 !== Math.floor(v * 2));
+      i.classList.toggle('bad', bad); i.closest('.cr-markin').classList.toggle('changed', i.dataset.auto != null && v !== +i.dataset.auto);
+      if (v == null || bad) gaps++; else sum += v;
+    });
+    const max = +a.max_score || [...card.querySelectorAll('[data-mq]')].reduce((s, i) => s + +i.dataset.max, 0), need = Math.ceil(max * (+a.pass_pct || 80) / 100);
+    card.querySelector('[data-total]').innerHTML = `<strong>${sum} / ${max}</strong> <span class="muted small">Pass mark ${need}</span> ${gaps ? `<span class="cr-pill soon">${gaps} to mark</span>` : `<span class="cr-pill ${sum >= need ? 'done' : 'due'}">${sum >= need ? 'Passes' : 'Not passed'}</span>`}`;
+  };
+  el.querySelectorAll('[data-a]').forEach(total);
+  el.oninput = (e) => { const c = e.target.closest('[data-a]'); if (c && e.target.matches('[data-mq]')) total(c); };
   el.onclick = async (e) => {
     const b = e.target.closest('[data-submit]'); if (!b) return;
     const card = b.closest('[data-a]'), marks = {};
     card.querySelectorAll('[data-mq]').forEach((i) => { if (i.value !== '') marks[i.dataset.mq] = +i.value; });
+    if (card.querySelector('[data-mq].bad')) { const p = card.querySelector('.error'); p.textContent = 'Marks go from 0 to the question’s points, in halves.'; p.hidden = false; return; }
     b.disabled = true;
     const { error: er } = await sb.rpc('course_mark_attempt', { attempt_id: +b.dataset.submit, marks });
     if (er) { b.disabled = false; const p = card.querySelector('.error'); p.textContent = er.message; p.hidden = false; return; }

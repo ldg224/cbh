@@ -3,6 +3,18 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.58.0 (2026-12-09)
+
+**New:**
+- **New practical report.** A button on Needs Doing, Trainee Progress and the practical step opens a list of everyone on the course with where they stand on the practical. Pick someone, then fill in the report.
+- **Report type, date and time.** Every practical report says whether it's an **Assessment** (counts towards passing, as before) or **Extra feedback** (doesn't count, and never shows as not passed), and when the practical took place. The Trainee sees extra feedback under their result.
+- **Change any exam mark.** When marking, every question has a mark box. Automatic marks are filled in and can be changed (shown as "Auto · changed"), and half marks are allowed. A running total shows whether it passes.
+
+**Changed:**
+- A practical's result is the latest assessment, so a pass after a "not passed yet" shows as passed everywhere.
+
+Database change: yes (0114: `course_evaluations.purpose` and `observed_at`; `course_eval_save`, `course_mark_attempt`, `course_marking`, `course_view_base`, `course_progress_report`, `course_desk`, `course_eval_get`).
+
 ## 0.57.0 (2026-12-09)
 
 **New:**
