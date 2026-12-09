@@ -7,10 +7,10 @@
 // (appSetHash). Code is prefixed cr / CR_ to keep clear of other pages (one shared global scope).
 const CR_LEVELS = ['Not yet', 'Developing', 'Standard', 'Exceeding'];
 const CR_COLOURS = ['#2ED3C6', '#3A82D0', '#5C72FF', '#6A4FD6', '#FF3D7E', '#FF5533', '#FFAA00', '#0D7D74'];
-const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', quiz: 'Quiz', eval: 'Practical evaluation' };
-const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', quiz: '?', eval: '★' };
+const CR_KINDS = { lesson: 'Written lesson', slides: 'Google Slides', link: 'Link', video: 'YouTube', file: 'File', choice: 'Slides or document', deck: 'Course slides', quiz: 'Quiz', eval: 'Practical evaluation' };
+const CR_ICON = { lesson: '✎', slides: 'S', link: '↗', video: '▶', file: 'PDF', choice: '⇄', deck: '▣', quiz: '?', eval: '★' };
 const crDept = (name) => DEPARTMENTS.find((d) => d.name === name) || { name, id: '', color: '#3a82d0' };
-let crLib = [];      // the document library (0108): CBH documents whose PDFs Claude's pipeline keeps up to date
+let crLib = [];      // the Library: CBH documents kept up to date by Claude's pipeline (0108) + files staff uploaded (0109)
 let crMine = false;   // true while a course is open inside My courses (#courses/<cid>), e.g. for someone outside its department
 const crRoute = (dept, rest = '') => (crMine ? `#courses${rest ? '/' + rest : ''}` : `#directors/${crDept(dept).id}/courses${rest ? '/' + rest : ''}`);
 const crSetHash = (h) => { try { history.replaceState(null, '', h); } catch { /* fine */ } };
@@ -313,6 +313,10 @@ async function crStep(el, dept, c, it) {
       <button type="button" class="cr-choice" data-open="doc"><span class="cr-choice-ico doc" aria-hidden="true"></span><span class="cr-choice-t">Read the document</span><span class="cr-choice-s">The full written procedure</span></button></div>
       <p class="muted small">Either one is enough. It opens over the page; press Close or Esc to come back.</p>`;
     body.querySelector('.cr-choose').onclick = (e) => { const b = e.target.closest('[data-open]'); if (b) crReader(it, b.dataset.open, markDone); };
+  } else if (it.kind === 'deck') {
+    // "Course slides" (0110): course material made for this course. Slides only; reaching the last slide finishes it.
+    body.innerHTML = `<div class="cr-choose one"><button type="button" class="cr-choice" data-open="slides"><span class="cr-choice-ico" aria-hidden="true">${crSvg.next}</span><span class="cr-choice-t">Watch the slides</span><span class="cr-choice-s">${esc(it.name || '')}</span></button></div>`;
+    body.querySelector('.cr-choice').onclick = () => crReader({ title: it.title, slides_path: it.path }, 'slides', markDone);
   } else if (it.kind === 'file') {
     body.innerHTML = '<p class="muted small">Opening the file…</p>';
     let url;
@@ -367,6 +371,7 @@ async function crReader(it, which, onEnd) {
     </header>
     <div class="rd-track" aria-hidden="true"><i></i></div>
     <div class="rd-body" tabindex="0"></div>`;
+  if (!it.slides_path || !it.doc_path) rd.querySelector('.rd-tabs').hidden = true;   // Course slides: one file, no switch
   document.body.append(rd); document.body.classList.add('vw-lock');
   const $ = (q) => rd.querySelector(q), bodyEl = $('.rd-body'), inp = $('.rd-page');
   const lib = await crLoadPdfJs().catch(() => null);
@@ -1051,9 +1056,7 @@ async function crManage(el, dept) {
 async function crEditor(el, dept, cid) {
   crSetHash(crRoute(dept, 'edit/' + cid));
   el.innerHTML = '<div class="card"><p class="muted small">Opening the course…</p></div>';
-  const [{ data: d, error }, ranks, lib] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept),
-    sb.from('doc_library').select('code,title,department,doc_path,slides_path').order('code')]);
-  crLib = (lib && lib.data) || [];
+  const [{ data: d, error }, ranks] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept), crLibLoad()]);
   if (error || !d) { el.innerHTML = ''; return liveError(el, error || { message: 'This course no longer exists.' }); }
   const lkey = 'cbh-coursedraft-' + cid;
   let draft = JSON.parse(JSON.stringify(d.draft || d.content || {}));
@@ -1146,26 +1149,7 @@ async function crEditor(el, dept, cid) {
     if (t.closest('#ce-aud')) draft.audience_ranks = [...$e('#ce-aud').querySelectorAll('input:checked')].map((x) => x.value);
     else if (t.id === 'ce-open') draft.opens_at = t.value ? new Date(t.value + 'T00:00:00').toISOString() : null;
     else if (t.id === 'ce-pre') draft.prereq = t.value || null;
-    else if (t.type === 'file' && t.dataset.upload) {
-      const it = itemAt(t.closest('[data-i]').dataset.i), f = t.files[0]; if (!f) return;
-      const slot = t.dataset.upload === '1' ? '' : t.dataset.upload + '_';   // '' for a File step; 'slides_' / 'doc_' for Slides or document
-      const okType = slot ? f.type === 'application/pdf' : ['application/pdf', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type);
-      const note = t.closest('.f').querySelector('.ce-upnote');
-      if (!okType) { note.textContent = slot ? 'Use a PDF.' : 'Use a PDF, PowerPoint (.pptx) or image (PNG, JPG, WebP, GIF).'; return; }
-      if (f.size > 50 * 1024 * 1024) { note.textContent = 'That file is over 50 MB.'; return; }
-      const safe = f.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file';
-      const path = `${crDept(dept).id}/${cid}/${Math.random().toString(36).slice(2, 8)}-${safe}`;
-      note.textContent = 'Uploading…';
-      const { error: er } = await sb.storage.from('course-files').upload(path, f, { contentType: f.type, upsert: false });
-      if (er) { note.textContent = 'Upload failed: ' + er.message; return; }
-      Object.assign(it, { [slot + 'path']: path, [slot + 'mime']: f.type, [slot + 'name']: f.name }); if (!it.title) it.title = f.name.replace(/\.[^.]+$/, '').replace(/ Slides$/, '');
-      drawMods();
-    } else if (t.dataset.lib) {
-      const it = itemAt(t.closest('[data-i]').dataset.i), l = crLib.find((x) => x.code === t.value);
-      if (l) { Object.assign(it, { library: l.code, slides_path: l.slides_path, doc_path: l.doc_path, slides_name: `${l.code} slides`, doc_name: l.code }); if (!it.title) it.title = `${l.title} (${l.code})`; }
-      else { for (const k of ['library', 'slides_path', 'doc_path', 'slides_name', 'doc_name', 'slides_mime', 'doc_mime']) delete it[k]; }
-      drawMods();
-    } else if (t.dataset.f) { crItemInput(itemAt(t.closest('[data-i]').dataset.i), t); drawMods(); }
+    else if (t.dataset.f) { crItemInput(itemAt(t.closest('[data-i]').dataset.i), t); drawMods(); }
     else return;
     changed();
   });
@@ -1185,6 +1169,10 @@ async function crEditor(el, dept, cid) {
     if (ds.up || ds.dn) { const [mi, ii] = (ds.up || ds.dn).split(':').map(Number), to = ii + (ds.up ? -1 : 1), arr = draft.modules[mi].items; [arr[ii], arr[to]] = [arr[to], arr[ii]]; open = null; drawMods(); return changed(); }
     if (ds.rm) { const [mi, ii] = ds.rm.split(':').map(Number); draft.modules[mi].items.splice(ii, 1); open = null; drawMods(); return changed(); }
     const key = t.closest('[data-i]')?.dataset.i;
+    if (key && ds.libopen) {
+      const it = itemAt(key);
+      return crLibrary(it, dept, (l) => { crLibUse(it, l); drawMods(); changed(); }, t);
+    }
     if (key && crItemClick(itemAt(key), ds)) { drawMods(); return changed(); }
     if (t.id === 'ce-publish') {
       const er = $e('#ce-err'); er.hidden = true; t.disabled = true; await flush();
@@ -1209,6 +1197,131 @@ async function crEditor(el, dept, cid) {
   };
   fillSide(); drawMods(); showSaved();
   if (dirty) { status('Recovered unsaved changes from this browser. Saving…'); save(); }
+}
+
+// ---------- the Library (0109) ----------
+// One list of everything a File or Slides or document step can show: the official CBH documents (doc_library, always the
+// latest version) and files uploaded into the Library (library_files). Each entry belongs to a department (or General),
+// shown in that department's colour; any course can use any entry. Uploading happens only here.
+const CR_LIB_GENERAL = { id: 'general', name: 'General', color: '#3a82d0' };
+const crLibDepts = () => [CR_LIB_GENERAL, ...DEPARTMENTS];
+const crLibDept = (id) => crLibDepts().find((d) => d.id === id) || { id, name: id, color: '#55688c' };
+const CR_LIB_MIME = { 'application/pdf': 'PDF', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint' };
+const crLibType = (e) => (e.kind === 'course' ? 'Course slides' : e.slides_path ? 'Slides and document' : CR_LIB_MIME[e.mime] || (/^image\//.test(e.mime) ? 'Picture' : 'File'));
+let crLibOn = null;   // department toggles, kept while the editor is open
+async function crLibLoad() {
+  const [a, b] = await Promise.all([sb.from('doc_library').select('code,title,department,doc_path,slides_path,updated_at,kind').order('code'),
+    sb.from('library_files').select('id,title,department,path,slides_path,mime,name,created_at').order('created_at', { ascending: false })]);
+  crLib = [...((a && a.data) || []).map((l) => ({ key: l.code, code: l.code, title: l.title, dept: l.department, path: l.doc_path, slides_path: l.slides_path, mime: 'application/pdf', name: l.code, at: l.updated_at, kind: l.kind || 'document' })),
+    ...((b && b.data) || []).map((l) => ({ key: 'u:' + l.id, code: '', title: l.title, dept: l.department, path: l.path, slides_path: l.slides_path, mime: l.mime, name: l.name, at: l.created_at }))];
+}
+// Point a step at a Library entry.
+function crLibUse(it, l) {
+  for (const k of ['library', 'path', 'mime', 'name', 'slides_path', 'doc_path', 'slides_name', 'doc_name', 'slides_mime', 'doc_mime']) delete it[k];
+  if (it.kind === 'choice') Object.assign(it, { library: l.key, slides_path: l.slides_path, doc_path: l.path, slides_name: `${l.title} slides`, doc_name: l.title });
+  else Object.assign(it, { library: l.key, path: l.path, mime: l.mime, name: l.code || l.name });
+  if (!it.title) it.title = l.kind === 'course' ? l.title : l.code ? `${l.title} (${l.code})` : l.title;
+}
+const crLibRand = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => 'abcdefghijklmnopqrstuvwxyz0123456789'[n % 36]).join('');
+
+async function crLibrary(it, dept, onPick, opener) {
+  document.querySelector('.lib-bg')?.remove();
+  const choice = it.kind === 'choice', home = crDept(dept).id;
+  if (!crLibOn) crLibOn = new Set([home, 'general']);
+  const bg = document.createElement('div');
+  bg.className = 'lib-bg';
+  bg.innerHTML = `<div class="lib" role="dialog" aria-modal="true" aria-labelledby="lib-h">
+    <header class="lib-top"><h2 id="lib-h">Library</h2><button type="button" class="ghost small-btn" data-x="1">Close</button></header>
+    <div class="lib-body"></div></div>`;
+  document.body.append(bg); document.body.classList.add('vw-lock');
+  const body = bg.querySelector('.lib-body');
+  let q = '', canAdd = null;
+  const close = () => { bg.remove(); document.body.classList.remove('vw-lock'); document.removeEventListener('keydown', onKey); opener?.focus(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  // Which departments' libraries this person may add to (checked once per open).
+  const loadCanAdd = async () => {
+    const ds = crLibDepts(), r = await Promise.all(ds.map((d) => sb.rpc('library_can_add', { dept_id: d.id })));
+    canAdd = ds.filter((d, i) => r[i] && r[i].data === true);
+  };
+
+  function list() {
+    const picked = choice ? it.doc_path : it.path;
+    const rows = crLib.filter((l) => (it.kind === 'deck') === (l.kind === 'course') && crLibOn.has(l.dept) && (!q || `${l.title} ${l.code} ${l.name}`.toLowerCase().includes(q)))
+      .sort((a, b) => (choice ? !!b.slides_path - !!a.slides_path : 0) || (b.dept === home) - (a.dept === home));
+    body.innerHTML = `<div class="lib-tools">
+        <div class="lib-depts" role="group" aria-label="Departments">${crLibDepts().map((d) => `<button type="button" class="lib-tog${crLibOn.has(d.id) ? ' on' : ''}" data-dep="${esc(d.id)}" aria-pressed="${crLibOn.has(d.id)}" style="--dept:${d.color}"><i aria-hidden="true"></i>${esc(d.name)}</button>`).join('')}</div>
+        <div class="lib-row"><input type="search" class="lib-q" placeholder="Search the Library" aria-label="Search the Library" value="${esc(q)}">${canAdd && canAdd.length && it.kind !== 'deck' ? '<button type="button" class="refresh small-btn" data-libup="1">Upload a file</button>' : ''}</div>
+      </div>
+      <div class="lib-list">${rows.map((l) => {
+        const d = crLibDept(l.dept), off = choice && !l.slides_path, on = l.path === picked;
+        return `<button type="button" class="lib-item${on ? ' on' : ''}" data-key="${esc(l.key)}" style="--dept:${d.color}"${off ? ' disabled' : ''}>
+          <span class="lib-t">${esc(l.title)}</span>
+          <span class="lib-m"><span class="lib-dept">${esc(d.name)}</span>${l.code ? `<span>${esc(l.code)}</span>` : ''}<span>${esc(crLibType(l))}</span>${off ? '<span class="lib-why">No slides</span>' : ''}${on ? '<span class="lib-use">In this step</span>' : ''}</span></button>`;
+      }).join('') || `<p class="muted small lib-empty">${crLibOn.size ? 'Nothing in the Library for these departments yet.' : 'Turn on a department to see its files.'}</p>`}</div>`;
+    const qi = body.querySelector('.lib-q');
+    qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; list(); const n = body.querySelector('.lib-q'); n.focus(); n.setSelectionRange(pos, pos); };
+  }
+
+  function upload() {
+    const opts = canAdd.map((d) => `<option value="${esc(d.id)}"${d.id === home ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
+    const fileField = (k, label, accept) => `<label class="f"><span>${label}</span><input type="file" data-file="${k}" accept="${accept}"></label>`;
+    body.innerHTML = `<form class="lib-up">
+      <h3 class="app-h">Upload a File</h3>
+      <label class="f"><span>Name</span><input data-n="1" maxlength="160" required placeholder="e.g. Ward Safety Briefing"></label>
+      <label class="f"><span>Department</span><select data-d="1">${opts}</select></label>
+      ${choice ? fileField('doc', 'Document <em>(PDF)</em>', '.pdf,application/pdf') + fileField('slides', 'Slides <em>(PowerPoint saved as PDF)</em>', '.pdf,application/pdf')
+        : fileField('doc', 'File <em>(PDF, PowerPoint .pptx or picture, up to 50 MB)</em>', '.pdf,.pptx,image/png,image/jpeg,image/webp,image/gif')}
+      <p class="error" data-err="1" hidden></p>
+      <div class="lib-acts"><button type="button" class="ghost small-btn" data-back="1">Back</button><button type="submit" class="refresh small-btn">Add to Library</button></div>
+    </form>`;
+    const form = body.querySelector('form'), err = form.querySelector('[data-err]');
+    form.querySelector('[data-n]').focus();
+    form.querySelector('[data-file="doc"]').onchange = (e) => { const n = form.querySelector('[data-n]'); const f = e.target.files[0]; if (f && !n.value) n.value = f.name.replace(/\.[^.]+$/, ''); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const say = (m) => { err.textContent = m; err.hidden = !m; };
+      const title = form.querySelector('[data-n]').value.trim(), dep = form.querySelector('[data-d]').value;
+      const doc = form.querySelector('[data-file="doc"]').files[0], sl = choice ? form.querySelector('[data-file="slides"]').files[0] : null;
+      if (!title) return say('Give the file a name.');
+      if (!doc) return say(choice ? 'Choose the document PDF.' : 'Choose a file.');
+      if (choice && !sl) return say('Choose the slides PDF.');
+      const okDoc = choice ? doc.type === 'application/pdf' : ['application/pdf', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(doc.type);
+      if (!okDoc) return say(choice ? 'The document must be a PDF.' : 'Use a PDF, PowerPoint (.pptx) or picture (PNG, JPG, WebP, GIF).');
+      if (sl && sl.type !== 'application/pdf') return say('The slides must be a PDF. In PowerPoint, use File > Save As > PDF.');
+      if ([doc, sl].some((f) => f && f.size > 50 * 1024 * 1024)) return say('Files must be 50 MB or smaller.');
+      const btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Uploading…'; say('');
+      const pathOf = (f) => `library/${dep}/${crLibRand()}-${f.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'}`;
+      const p = pathOf(doc), sp = sl ? pathOf(sl) : null, done = [];
+      const fail = async (m) => { if (done.length) await sb.storage.from('course-files').remove(done); btn.disabled = false; btn.textContent = 'Add to Library'; say(m); };
+      for (const [f, path] of [[doc, p], [sl, sp]]) {
+        if (!f) continue;
+        const { error: er } = await sb.storage.from('course-files').upload(path, f, { contentType: f.type, upsert: false });
+        if (er) return fail('Upload failed: ' + er.message);
+        done.push(path);
+      }
+      const { data: id, error: er } = await sb.rpc('library_add', { p_dept: dep, p_title: title, p_path: p, p_slides_path: sp });
+      if (er) return fail(er.message);
+      await crLibLoad();
+      crLibOn.add(dep);
+      const l = crLib.find((x) => x.key === 'u:' + id);
+      if (l) { onPick(l); close(); } else list();
+    };
+  }
+
+  bg.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x) return close();
+    if (b.dataset.dep) { const k = b.dataset.dep; if (crLibOn.has(k)) crLibOn.delete(k); else crLibOn.add(k); return list(); }
+    if (b.dataset.key) { const l = crLib.find((x) => x.key === b.dataset.key); if (l) { onPick(l); close(); } return; }
+    if (b.dataset.libup) return upload();
+    if (b.dataset.back) return list();
+  });
+  list();
+  bg.querySelector('[data-x]').focus();
+  await Promise.all([crLibLoad(), loadCanAdd()]);
+  if (bg.isConnected && !body.querySelector('form')) list();
 }
 
 function crNewItem(kind) {
@@ -1237,13 +1350,17 @@ function crItemEditor(it) {
   if (it.kind === 'slides') x += f('url', 'Google Slides link', it.url, 'placeholder="https://docs.google.com/presentation/d/…" inputmode="url"') + '<p class="app-hint">The deck must be shared as “Anyone with the link can view”. For a private deck, export it to PDF and add it as a File instead.</p>';
   if (it.kind === 'video') x += f('url', 'YouTube link', it.url, 'placeholder="https://www.youtube.com/watch?v=…" inputmode="url"');
   if (it.kind === 'link') x += f('url', 'Link', it.url, 'placeholder="https://…" inputmode="url"') + '<p class="app-hint">Google Docs links show inside the site when shared “Anyone with the link”. Members press I’ve finished.</p>';
-  if (it.kind === 'choice') {
-    // Pick a CBH document from the library (always the latest version), or upload two PDFs.
-    const lib = crLib.filter((l) => l.slides_path);
-    if (lib.length) x += `<label class="f"><span>Document</span><select data-lib="1"><option value="">Upload my own PDFs</option>${lib.map((l) => `<option value="${esc(l.code)}"${it.library === l.code ? ' selected' : ''}>${esc(l.code)}: ${esc(l.title)}</option>`).join('')}</select><span class="app-hint">${it.library ? 'Always shows the latest version of this document and its slides.' : 'Pick a CBH document to always show its latest version.'}</span></label>`;
+  // Files come only from the Library (0109): the step shows what's picked and an Open Library button.
+  if (it.kind === 'choice' || it.kind === 'file' || it.kind === 'deck') {
+    const has = it.kind === 'choice' ? it.doc_path && it.slides_path : it.path;
+    const e = has && crLib.find((l) => (it.kind === 'choice' ? l.path === it.doc_path && l.slides_path === it.slides_path : l.path === it.path));
+    const d = e ? crLibDept(e.dept) : null;
+    const card = e ? `<div class="ce-pick-card" style="--dept:${d.color}"><span class="ce-pick-t">${esc(e.title)}</span><span class="ce-pick-m"><span class="lib-dept">${esc(d.name)}</span>${esc(e.code || crLibType(e))}</span></div>`
+      : has ? `<div class="ce-pick-card"><span class="ce-pick-t">${esc(it.kind === 'choice' ? it.doc_name || 'Uploaded document' : it.name || it.path.split('/').pop())}</span><span class="ce-pick-m">Uploaded to this course before the Library</span></div>`
+      : '';
+    x += `<div class="f"><span>${it.kind === 'choice' ? 'Document and slides' : it.kind === 'deck' ? 'Course slides' : 'File'}</span><div class="ce-pick">${card}<button type="button" class="${has ? 'ghost' : 'refresh'} small-btn" data-libopen="1">${has ? 'Change' : 'Open Library'}</button></div></div>`;
+    x += `<p class="app-hint">${it.kind === 'deck' ? 'Members watch the slides. Reaching the last slide finishes the step.' : it.kind === 'choice' ? 'Members choose the slides or the document. Reaching the last page of either one finishes the step.' : 'PDFs show page by page and count when they reach the last page. PowerPoints download.'}</p>`;
   }
-  if (it.kind === 'choice' && !it.library) x += [['slides', 'The slides (PowerPoint saved as PDF)'], ['doc', 'The document (saved as PDF)']].map(([k, l]) => `<div class="f"><span>${l}</span><input type="file" data-upload="${k}" accept=".pdf,application/pdf"><span class="app-hint ce-upnote" data-note="${k}">${it[k + '_path'] ? 'Uploaded: ' + esc(it[k + '_name'] || it[k + '_path'].split('/').pop()) : 'PDF, up to 50 MB.'}</span></div>`).join('') + '<p class="app-hint">Members choose the slides or the document. Reaching the last page of either one finishes the step.</p>';
-  if (it.kind === 'file') x += `<div class="f"><span>File <em>(PDF, PowerPoint .pptx or image, up to 50 MB)</em></span><input type="file" data-upload="1" accept=".pdf,.pptx,image/png,image/jpeg,image/webp,image/gif"><span class="app-hint ce-upnote">${it.path ? 'Uploaded: ' + esc(it.name || it.path.split('/').pop()) : 'PDFs show slide by slide and count when they reach the last page. PowerPoints download (export to PDF to show them in the site).'}</span></div>`;
   if (it.kind === 'eval') {
     x += `<label class="f"><span>Pass level</span><select data-f="pass_level">${CR_LEVELS.map((l, i) => `<option value="${i + 1}"${(it.pass_level || 3) === i + 1 ? ' selected' : ''}>${l} or above</option>`).join('')}</select></label>
       <div class="f"><span>Competencies</span>${(it.competencies || []).map((k, i) => `<div class="ce-row"><input data-f="comp" data-k="${i}" value="${esc(k.text)}" maxlength="200" placeholder="e.g. Records evidence"><button type="button" class="app-x" data-comprm="${i}">Remove</button></div>`).join('')}

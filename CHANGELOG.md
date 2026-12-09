@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.55.0 (2026-12-09)
+
+**New:**
+- **The Library.** Course steps that show a file (File, Slides or document) now pick it from one Library instead of uploading it into the step. The Library lists the official CBH documents and files staff have added, by department. Course editors can add files to their own department's library (General: executives).
+- **Course Material.** Slide decks made for a course, labelled with the course code and a number (for example ADM-C0126-12 Taking Action in Game), are kept in the Library separately from the Documents.
+- **Course slides step.** A course step can show one Course Material deck. Members select **Watch the slides**, and reaching the last slide finishes the step.
+
+Database change: yes (0109: `library_files`, `library_add`; 0110: `doc_library.kind`, `course_publish` accepts Course slides steps).
+
 ## 0.54.1 (2026-12-02)
 
 **Fixed:**
