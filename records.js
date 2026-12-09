@@ -110,7 +110,10 @@ const personRow = (id, name, right) => `<button type="button" class="rc-row" dat
 
 // ---------- one person's record ----------
 const REC_FILTERS = [['all', 'Everything'], ['warn', 'Warnings'], ['action', 'Actions'], ['incident', 'Incidents']];
+// Unban is Leaders and above (user, 9 Dec 2026; role_cmd_perms): asked once, and only offered to people who can use it.
+let rcCanUnban = null;
 async function showRecord(box, id) {
+  if (rcCanUnban === null) rcCanUnban = await sb.rpc('can_use_cmd', { command: 'unban' }).then((r) => !r.error && !!r.data, () => false);
   box.innerHTML = `<div class="rc-layout"><aside class="card rc-profile"><span class="sk round" style="width:88px;height:88px"></span>${lines('60%', '40%')}</aside><div class="card">${lines('80%', '70%', '75%')}</div></div>`;
   const [rec, roleQ, casesQ, incQ] = await Promise.all([
     sb.rpc('member_record', { discord_id: id }),
@@ -153,7 +156,7 @@ async function showRecord(box, id) {
       </div>
       ${access.admin ? `<div class="rc-acts">
         ${r.in_server !== false ? ['warn', 'timeout', 'kick', 'ban'].map((a) => `<button type="button" class="ghost${a === 'kick' || a === 'ban' ? ' rc-strong' : ''}" data-act="${a}">${{ warn: 'Warn', timeout: 'Time out', kick: 'Kick', ban: 'Ban' }[a]}</button>`).join('') : ''}
-        ${r.banned ? '<button type="button" class="ghost" data-act="unban">Unban</button>' : ''}
+        ${r.banned && rcCanUnban ? '<button type="button" class="ghost" data-act="unban">Unban</button>' : ''}
         <button type="button" class="refresh rc-wide" id="rc-incident">Write up an incident</button></div>` : ''}
       <details class="rc-details"><summary>Details</summary><dl class="rec-dl">
         ${r.joined_at ? `<dt>Joined the server</dt><dd>${esc(shortDate(r.joined_at))}</dd>` : ''}

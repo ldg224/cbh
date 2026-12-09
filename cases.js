@@ -31,7 +31,8 @@ const MA_GAME_INFO = {
 const MA_OUTCOME = { upheld: 'Upheld', changed: 'Changed', overturned: 'Overturned' };
 const MA_PAGE = 40;
 let maWatch = null;
-let maSupervisor = null;   // is_supervisor(), asked once
+let maSupervisor = null;
+let maCanUnban = null;   // is_supervisor(), asked once
 
 const dayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 function dayLabel(iso) {
@@ -49,6 +50,8 @@ async function renderCases(body) {
   clearInterval(maWatch);
   const st = { type: 'all', source: 'all', mine: false, pendingOnly: false, review: false, q: '', offset: 0, rows: [], done: false };
   if (maSupervisor === null) maSupervisor = await sb.rpc('is_supervisor').then((r) => !r.error && !!r.data, () => false);
+  // Unban is Leaders and above (user, 9 Dec 2026; role_cmd_perms). Only offer it to people who can use it.
+  if (maCanUnban === null) maCanUnban = await sb.rpc('can_use_cmd', { command: 'unban' }).then((r) => !r.error && !!r.data, () => false);
 
   body.innerHTML = `
     <div class="ma-top">
@@ -225,7 +228,7 @@ async function renderCases(body) {
     if (c.target_discord_id) items.push(['record', 'Open record']);
     const tLeft = c.action === 'timeout' && c.status === 'done' && c.duration_minutes && (new Date(c.created_at).getTime() + c.duration_minutes * 6e4 > Date.now());
     if (tLeft && c.target_discord_id) items.push(['untimeout', 'Remove timeout']);
-    if (c.action === 'ban' && c.status === 'done' && c.target_discord_id) items.push(['unban', 'Unban']);
+    if (maCanUnban && c.action === 'ban' && c.status === 'done' && c.target_discord_id) items.push(['unban', 'Unban']);
     if (c.action === 'warn' && c.status === 'done' && access.exec && !c.revoked_at) items.push(['unwarn', 'Remove warning']);
     items.push(['copy', 'Copy details']);
     if (c.status === 'done' && c.review_status !== 'requested') items.push(['review', 'Send for supervisor review']);
@@ -431,8 +434,8 @@ function openCasePanel(preset, onDone) {
       bodyEl.querySelector('#map-change')?.addEventListener('click', () => { s.person = null; s.roblox = null; s.history = null; draw(); });
       if (!s.person && !s.roblox) (s.where === 'discord' ? wirePicker : wireRoblox)();
     } else if (s.step === 2) {
-      const acts = s.where === 'discord' ? ['warn', 'timeout', 'untimeout', 'kick', 'ban', ...(s.person?.banned ? ['unban'] : [])] : ['warn', 'kick', 'ban', 'note'];
-      if (s.person?.banned && s.where === 'discord' && !s.action) s.action = 'unban';
+      const acts = s.where === 'discord' ? ['warn', 'timeout', 'untimeout', 'kick', 'ban', ...(s.person?.banned && maCanUnban ? ['unban'] : [])] : ['warn', 'kick', 'ban', 'note'];
+      if (s.person?.banned && maCanUnban && s.where === 'discord' && !s.action) s.action = 'unban';
       bodyEl.innerHTML = `<div id="map-hcard">${historyCard()}</div>
         <div class="ma-tiles" role="radiogroup" aria-label="Action">${acts.map((a) => `<button type="button" role="radio" aria-checked="${s.action === a}" class="ma-tile${MA_ACTION_INFO[a].strong ? ' strong' : ''}" data-a="${a}">
           <strong>${MA_ACTION_INFO[a].label}</strong><span>${esc(s.where === 'in_game' ? MA_GAME_INFO[a] : MA_ACTION_INFO[a].blurb)}</span></button>`).join('')}</div>

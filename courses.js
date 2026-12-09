@@ -141,6 +141,11 @@ async function crLoadRanks(dept) {
 }
 
 // ---------- inside a course ----------
+// Done for me: quizzes passed, evaluations passed, other steps ticked.
+const crIsDone = (c, it) => (it.kind === 'quiz' ? (c.attempts || []).some((a) => a.item_id === it.id && a.passed)
+  : it.kind === 'eval' ? !!(c.evaluations || []).find((e) => e.item_id === it.id)?.passed : (c.done || []).includes(it.id));
+// A step set to "Opens once every step before it is done" (after_all, 0111) stays shut until then. The database checks it too.
+const crWaiting = (c, it) => { if (!it.after_all || !c.mine) return false; const all = crItems(c); return all.slice(0, all.findIndex((x) => x.id === it.id)).some((x) => !crIsDone(c, x)); };
 async function crCourse(el, dept, cid, stepId) {
   await crLoadRanks(dept);
   const { data: c, error } = await sb.rpc('course_view', { cid });
@@ -191,7 +196,7 @@ async function crCourse(el, dept, cid, stepId) {
           return `<button type="button" class="cr-item${next && next.id === it.id ? ' now' : ''}" data-step="${esc(it.id)}"${c.lock && !staff ? ' disabled' : ''}>
             <span class="cr-ico${d ? ' done' : ''}" aria-hidden="true">${d ? '✓' : esc(CR_ICON[it.kind] || '•')}</span>
             <span class="cr-item-main"><span class="cr-item-t">${esc(it.title)}</span><span class="cr-item-s">${esc(crStepNote(it))}</span></span>
-            <span class="cr-item-r">${d ? '<span class="cr-pill done">Done</span>' : held ? '<span class="cr-pill due">Submitted</span>' : ev ? '<span class="cr-pill due">Not passed yet</span>' : ''}</span>
+            <span class="cr-item-r">${d ? '<span class="cr-pill done">Done</span>' : crWaiting(c, it) ? '<span class="cr-pill soon">Locked</span>' : held ? '<span class="cr-pill due">Submitted</span>' : ev ? '<span class="cr-pill due">Not passed yet</span>' : ''}</span>
           </button>`;
         }).join('') || '<p class="muted small cr-empty">No steps yet.</p>'}</div>
       </details>`;
@@ -250,6 +255,7 @@ function crStepNote(it) {
     case 'link': return 'Link';
     case 'file': return /pdf$/i.test(it.mime || it.path || '') ? 'PDF · go to the last page' : /presentation/.test(it.mime || '') ? 'PowerPoint · download' : 'Image';
     case 'choice': return 'Slides or document · go to the last page of either';
+    case 'deck': return 'Course slides · go to the last slide';
     case 'quiz': return `${it.exam ? 'Exam' : 'Quiz'} · ${it.question_count || 0} questions · pass ${it.pass_pct ?? 80}% · ${it.tries ?? 3} ${(it.tries ?? 3) === 1 ? 'try' : 'tries'}`;
     case 'eval': return 'Practical evaluation · marked by an assessor';
     default: return '';
@@ -283,6 +289,7 @@ async function crStep(el, dept, c, it) {
   const finishBtn = () => { const b = el.querySelector('#cr-finish'); if (c.mine && !marked) { b.hidden = false; b.onclick = markDone; } };
   el.querySelector('#cr-back').onclick = () => crCourse(el, dept, c.id, '');
   const nb = el.querySelector('#cr-next'); if (nb) nb.onclick = () => crStep(el, dept, c, nxt);
+  if (crWaiting(c, it)) { body.innerHTML = '<p class="muted">This opens once every step before it is done.</p>'; return; }
   if (it.kind === 'lesson') {
     body.innerHTML = `<div class="cr-lesson">${crMarkdown(it.body)}</div><div class="cr-end" aria-hidden="true"></div>`;
     const io = new IntersectionObserver((ents) => { if (ents.some((x) => x.isIntersecting)) { io.disconnect(); markDone(); } });
@@ -329,7 +336,7 @@ async function crStep(el, dept, c, it) {
   } else if (it.kind === 'eval') {
     const ev = (c.evaluations || []).find((x) => x.item_id === it.id);
     body.innerHTML = ev ? crEvalResult(it, ev) : `<p class="muted">An assessor will observe you and fill in this evaluation. You’ll see the result here.</p>
-      <ul class="cr-comps">${(it.competencies || []).map((k) => `<li>${esc(k.text)}</li>`).join('')}</ul>`;
+      <ul class="cr-comps">${(it.competencies || []).map((k) => `<li>${esc(k.text)}${(k.levels || [])[(it.pass_level || 3) - 1] ? `<span class="cr-comp-d">${esc(CR_LEVELS[(it.pass_level || 3) - 1])}: ${esc(k.levels[(it.pass_level || 3) - 1])}</span>` : ''}</li>`).join('')}</ul>`;
     if (c.can_assess) body.insertAdjacentHTML('beforeend', '<p class="muted small">Assessors: open the Progress tab to evaluate someone.</p>');
   }
 }
@@ -974,7 +981,7 @@ async function crEvalForm(el, dept, c, it, who) {
     ${done ? crEvalResult(it, Object.assign({ assessor: ex.assessor_name }, ex)) : `
     <div class="cr-table-wrap"><table class="cr-table cr-rubric"><thead><tr><th>Competency</th>${CR_LEVELS.map((l) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
       ${(it.competencies || []).map((k) => `<tr data-k="${esc(k.id)}"><td><strong>${esc(k.text)}</strong><textarea class="cr-cmt" rows="1" maxlength="500" placeholder="Comment (optional)">${esc(comments[k.id] || '')}</textarea></td>
-        ${CR_LEVELS.map((l, i) => `<td><button type="button" class="cr-lvl-btn l${i + 1}${+levels[k.id] === i + 1 ? ' on' : ''}" data-lv="${i + 1}" aria-pressed="${+levels[k.id] === i + 1}">${l}</button></td>`).join('')}</tr>`).join('')}
+        ${CR_LEVELS.map((l, i) => `<td><button type="button" class="cr-lvl-btn l${i + 1}${+levels[k.id] === i + 1 ? ' on' : ''}${(k.levels || [])[i] ? ' has-d' : ''}" data-lv="${i + 1}" aria-pressed="${+levels[k.id] === i + 1}"><span class="cr-lvl-n">${l}</span>${(k.levels || [])[i] ? `<span class="cr-lvl-d">${esc(k.levels[i])}</span>` : ''}</button></td>`).join('')}</tr>`).join('')}
     </tbody></table></div>
     <label class="f"><span>Overall comment <em>(optional)</em></span><textarea id="cr-overall" rows="2" maxlength="1000">${esc(comments._overall || '')}</textarea></label>
     <p class="error" id="cr-everr" hidden></p>
@@ -1346,6 +1353,7 @@ const CR_QTYPES = [['single', 'One answer'], ['multi', 'Several answers'], ['tru
 function crItemEditor(it) {
   const f = (name, label, val, extra = '') => `<label class="f"><span>${label}</span><input data-f="${name}" value="${esc(val ?? '')}" ${extra}></label>`;
   let x = f('title', 'Title', it.title, 'maxlength="160"');
+  x += `<label class="app-switch"><input type="checkbox" data-f="after_all"${it.after_all ? ' checked' : ''}> Opens once every step before it is done</label>`;
   if (it.kind === 'lesson') x += `<label class="f"><span>Lesson <em>(# heading, - list, **bold**, [link](https://…), ![picture](https://…))</em></span><textarea data-f="body" rows="10" maxlength="60000">${esc(it.body || '')}</textarea></label>`;
   if (it.kind === 'slides') x += f('url', 'Google Slides link', it.url, 'placeholder="https://docs.google.com/presentation/d/…" inputmode="url"') + '<p class="app-hint">The deck must be shared as “Anyone with the link can view”. For a private deck, export it to PDF and add it as a File instead.</p>';
   if (it.kind === 'video') x += f('url', 'YouTube link', it.url, 'placeholder="https://www.youtube.com/watch?v=…" inputmode="url"');
@@ -1363,7 +1371,8 @@ function crItemEditor(it) {
   }
   if (it.kind === 'eval') {
     x += `<label class="f"><span>Pass level</span><select data-f="pass_level">${CR_LEVELS.map((l, i) => `<option value="${i + 1}"${(it.pass_level || 3) === i + 1 ? ' selected' : ''}>${l} or above</option>`).join('')}</select></label>
-      <div class="f"><span>Competencies</span>${(it.competencies || []).map((k, i) => `<div class="ce-row"><input data-f="comp" data-k="${i}" value="${esc(k.text)}" maxlength="200" placeholder="e.g. Records evidence"><button type="button" class="app-x" data-comprm="${i}">Remove</button></div>`).join('')}
+      <div class="f"><span>Competencies</span>${(it.competencies || []).map((k, i) => `<div class="ce-comp"><div class="ce-row"><input data-f="comp" data-k="${i}" value="${esc(k.text)}" maxlength="200" placeholder="e.g. Records evidence"><button type="button" class="app-x" data-comprm="${i}">Remove</button></div>
+        <details class="ce-lvls"${(k.levels || []).some(Boolean) ? ' open' : ''}><summary>What each level looks like <em>(shown to assessors)</em></summary>${CR_LEVELS.map((l, j) => `<label class="f"><span>${l}</span><textarea data-f="complv" data-k="${i}" data-l="${j}" rows="2" maxlength="400">${esc((k.levels || [])[j] || '')}</textarea></label>`).join('')}</details></div>`).join('')}
       <button type="button" class="ghost small-btn" data-compadd="1">+ Competency</button></div>`;
   }
   if (it.kind === 'quiz') {
@@ -1402,11 +1411,13 @@ function crItemInput(it, t) {
   const num = (v) => (v === '' ? null : +v);
   switch (f) {
     case 'title': case 'body': case 'url': case 'results_in': case 'reveal': it[f] = t.value; break;
+    case 'after_all': if (t.checked) it.after_all = true; else delete it.after_all; break;
     case 'exam': it.exam = t.checked; if (it.exam && (!it.lock || it.lock === 'off')) it.lock = 'phones'; break;
     case 'lock': it.lock = t.value; break;
     case 'pass_pct': case 'tries': case 'wait_hours': case 'time_limit_min': it[f] = num(t.value); break;
     case 'pass_level': it.pass_level = +t.value; break;
     case 'comp': it.competencies[+t.dataset.k].text = t.value; break;
+    case 'complv': { const k = it.competencies[+t.dataset.k]; k.levels = CR_LEVELS.map((_, j) => (k.levels || [])[j] || ''); k.levels[+t.dataset.l] = t.value; if (!k.levels.some(Boolean)) delete k.levels; break; }
     case 'qtext': q.text = t.value; break;
     case 'qpoints': q.points = num(t.value) ?? 1; break;
     case 'opt': q.options[+t.dataset.o].text = t.value; break;
