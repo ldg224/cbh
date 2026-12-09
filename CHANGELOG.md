@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.56.1 (2026-12-09)
+
+**Fixed:**
+- **Quizzes and exams can be submitted.** Submitting failed with "missing FROM-clause entry for table quiz_submit" (a mistake from 0.30's exam lock, only seen now because nobody had submitted one before). A try in progress keeps its answers and can be submitted again.
+
+Database change: yes (0112: `quiz_submit_core`).
+
 ## 0.56.0 (2026-12-09)
 
 **New:**
