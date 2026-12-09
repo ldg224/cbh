@@ -48,7 +48,10 @@
       events: n(t.attendance) ? { n: n(t.attendance), sev: 'red' } : null,
       applications: n(t.apps) ? { n: n(t.apps), sev: 'red' } : null,
       manage: n(t.failed) ? { n: n(t.failed), sev: 'red' } : null,
-      courses: n(t.courses) ? { n: n(t.courses) + n(t.courses_note), sev: 'red' } : n(t.courses_note) ? { n: n(t.courses_note), sev: 'orange' } : null,
+      // Courses: overdue courses, exams to mark and practicals to assess are red; courses not yet due and unread course
+      // updates (0113) are orange.
+      courses: (() => { const r = n(t.courses) + n(t.courses_mark) + n(t.courses_assess), o = n(t.courses_note) + n(t.courses_updates);
+        return r ? { n: r + o, sev: 'red' } : o ? { n: o, sev: 'orange' } : null; })(),
     };
   }
   // A department's badge in the frame menu: its red count, or an orange count if there are only notes.
@@ -320,9 +323,10 @@
       if (!can('meetings.attendance') && !can('meetings.manage')) Object.assign(x, { attendance: 0, attendance_list: [] });
       if (!can('activity.view')) Object.assign(x, { inactive: 0, inactive_note: 0, inactive_alert: 0, inactive_list: [] });
       if (!can('history.view') && !can('members.edit')) x.failed = 0;
-      x.red = n(x.apps) + n(x.attendance) + n(x.failed) + n(x.inactive_alert) + n(x.courses);
-      x.orange = n(x.inactive_note) + n(x.courses_note);
-      x.total = n(x.apps) + n(x.attendance) + n(x.inactive) + n(x.failed) + n(x.courses) + n(x.courses_note);
+      if (!can('courses.assess')) Object.assign(x, { courses_mark: 0, courses_assess: 0 });
+      x.red = n(x.apps) + n(x.attendance) + n(x.failed) + n(x.inactive_alert) + n(x.courses) + n(x.courses_mark) + n(x.courses_assess);
+      x.orange = n(x.inactive_note) + n(x.courses_note) + n(x.courses_updates);
+      x.total = n(x.apps) + n(x.attendance) + n(x.inactive) + n(x.failed) + n(x.courses) + n(x.courses_note) + n(x.courses_mark) + n(x.courses_assess) + n(x.courses_updates);
       out[dept] = x;
     }
     return out;
@@ -361,6 +365,7 @@
     if (!$('home').hidden && typeof drawNeeds === 'function' && $('h-need-sec')) drawNeeds();
   };
   window.deskRefresh = drawAll;   // after the session banner or access changes
+  window.deskReloadTodo = () => refreshTodo().catch(() => {});   // after marking, assessing or reading course updates (0113)
   window.deskSub = drawSub;       // app.js route(): the window's department menu follows the page
   window.deskShift = () => shift;   // the current shift (or null), for chart.js
   window.deskOff = () => { data = null; shift = null; sub.remove(); document.body.classList.remove('desk', 'desk-open', 'in-dept', 'desk-nopeek'); };

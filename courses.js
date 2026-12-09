@@ -53,7 +53,10 @@ window.DEPT_TABS = window.DEPT_TABS || [];
 window.DEPT_TABS.push({
   id: 'courses', label: 'Courses',
   show: (dept) => crMember(dept) || hasPerm('dept.view', dept) || crCanEdit(dept) || crCanAssess(dept),
-  count: async (dept) => ((await sb.rpc('course_list', { dept })).data || []).filter((c) => c.mine && !c.lock && !c.complete).length,
+  // Unfinished courses of mine, plus (0113) exams to mark, practicals to assess and unread course updates.
+  count: async (dept) => { const x = (window.deskTodo || {})[dept] || {}, n = (v) => Number(v || 0);
+    return ((await sb.rpc('course_list', { dept })).data || []).filter((c) => c.mine && !c.lock && !c.complete).length
+      + n(x.courses_mark) + n(x.courses_assess) + n(x.courses_updates); },
   render: (el, dept, sub) => crTab(el, dept, sub || ''),
 });
 window.DEPT_MEMBER_EXTRAS = window.DEPT_MEMBER_EXTRAS || [];
@@ -70,11 +73,119 @@ window.DEPT_MEMBER_EXTRAS.push({
 function crTab(el, dept, sub) {
   crMine = false;
   const [a, b] = String(sub).split('/');
-  if (a === 'marking' && crCanAssess(dept)) return crMarking(el, dept);
+  if (a === 'marking' && crCanAssess(dept)) return crMarking(el, dept, b || '');
+  if (a === 'trainees' && (crCanAssess(dept) || crCanEdit(dept))) return crTrainees(el, dept, b || '');
   if (a === 'edit' && b && crCanEdit(dept)) return crEditor(el, dept, b);
   if (a === 'manage' && crCanEdit(dept)) return crManage(el, dept);
   if (/^[0-9a-f-]{36}$/.test(a || '')) return crCourse(el, dept, a, b || '');
   return crGrid(el, dept);
+}
+
+// ---------- updates and the markers' to do (0113, owner 9 Dec 2026) ----------
+// Updates: my course notices (results, practical reports, new and due courses), newest first; unread ones stand out
+// and are marked seen once shown. Needs Doing (assessors): exams waiting to be marked and people ready for a practical,
+// each with its own button, so nobody has to dig through the Progress table.
+const crCourseHref = (dept, cid) => (crMine || !dept ? `#courses/${cid}` : `#directors/${crDept(dept).id}/courses/${cid}`);
+function crUpdateText(u) {
+  switch (u.kind) {
+    case 'result': return [u.detail || 'A result is ready', u.course];
+    case 'assigned': return [`${u.course} was given to you`, u.detail];
+    case 'opened': return [`${u.course} is open`, u.detail];
+    case 'due_soon': return [`${u.course} is due soon`, u.detail];
+    case 'overdue': return [`${u.course} is overdue`, u.detail];
+    default: return [u.detail || u.course, u.detail ? u.course : ''];
+  }
+}
+async function crUpdatesCard(box, dept) {
+  const { data } = await sb.rpc('course_updates', { dept: dept || null }).then((r) => r, () => ({}));
+  const items = (data && data.items) || [];
+  if (!items.length || !box.isConnected) return;
+  const row = (u) => { const [h, s] = crUpdateText(u); return `<li><a class="cr-upd-i${u.read ? '' : ' new'}" href="${esc(crCourseHref(u.department, u.course_id))}">
+      <span class="cr-upd-dot" aria-hidden="true"></span><span class="cr-upd-t">${esc(h)}${u.read ? '' : '<span class="sr-only"> (new)</span>'}</span>
+      <span class="cr-upd-s">${s ? esc(s) + ' · ' : ''}${esc(when(u.at))}</span></a></li>`; };
+  const first = items.slice(0, 5), rest = items.slice(5);
+  box.insertAdjacentHTML('beforeend', `<section class="card cr-upd"><div class="dp-head"><h2>Updates</h2>${data.unread ? `<span class="cr-pill due">${data.unread} new</span>` : ''}</div>
+    <ul class="cr-upd-list">${first.map(row).join('')}</ul>
+    ${rest.length ? `<details class="cr-upd-more"><summary>Show ${rest.length} older</summary><ul class="cr-upd-list">${rest.map(row).join('')}</ul></details>` : ''}</section>`);
+  if (data.unread) { await sb.rpc('course_updates_read', { dept: dept || null }).then(() => {}, () => {}); window.deskReloadTodo?.(); }
+}
+async function crDeskCard(box, dept) {
+  const { data: d, error } = await sb.rpc('course_desk', { dept });
+  if (error || !box.isConnected) return;
+  const marks = d.to_mark || [], prs = d.practicals || [];
+  const row = (f, h, s, btn) => `<div class="cr-todo">${f}<div class="cr-todo-m"><strong>${h}</strong><span>${s}</span></div>${btn}</div>`;
+  const n = marks.length + prs.length;
+  box.insertAdjacentHTML('afterbegin', `<section class="card cr-desk"><div class="dp-head"><h2>Needs Doing</h2>${n ? `<span class="cr-pill late">${n}</span>` : ''}<span class="sp"></span>
+      <button type="button" class="ghost small-btn" data-go="trainees">Trainee progress</button></div>
+    ${n ? `<div class="cr-todos">
+      ${marks.map((a) => row(face({ name: a.name, discordId: a.discord_id, avatarUrl: a.avatar_url, size: 's' }), `Mark ${esc(a.title)}`,
+        `${esc(cleanName(a.name))} · sent ${esc(when(a.submitted_at))}`, `<button type="button" class="refresh small-btn" data-go="marking/${a.attempt_id}">Mark</button>`)).join('')}
+      ${prs.map((x) => row(face({ name: x.name, discordId: x.discord_id, avatarUrl: x.avatar_url, size: 's' }),
+        x.again ? `Assess ${esc(cleanName(x.name))} again` : `${esc(cleanName(x.name))} is ready for ${esc(x.title)}`,
+        `${x.again ? esc(x.title) + ' · not passed last time' : esc(x.course)}${x.draft_at ? ' · draft saved' : ''}`,
+        `<button type="button" class="refresh small-btn" data-assess="${esc(x.course_id)}:${esc(x.item_id)}:${esc(x.discord_id)}:${x.again ? 1 : 0}">Assess</button>`)).join('')}
+    </div>` : '<p class="muted small cr-todo-none">Nothing to mark or assess.</p>'}</section>`);
+  loadFaces(box);
+}
+// Open a practical evaluation straight from a list (Needs Doing, Trainee progress).
+async function crAssessGo(el, dept, cid, iid, who, again) {
+  el.innerHTML = '<div class="card"><p class="muted small">Loading…</p></div>';
+  const { data: c, error } = await sb.rpc('course_view', { cid });
+  if (error || !c) { el.innerHTML = ''; return liveError(el, error || { message: 'That course isn’t available.' }); }
+  const it = crItems(c).find((x) => x.id === iid);
+  if (!it) return crGrid(el, dept);
+  return crEvalForm(el, dept, c, it, who, again);
+}
+
+// Trainee progress (0113): one row per person on a course, where they're up to and what they need next, with the
+// button for it. Replaces digging through the wide Progress table for markers.
+async function crTrainees(el, dept, cid) {
+  el.innerHTML = '<div class="card"><p class="muted small">Loading…</p></div>';
+  const { data: list } = await sb.rpc('course_list', { dept });
+  const courses = (list || []).filter((c) => !c.mine || crCanAssess(dept) || crCanEdit(dept));
+  if (!courses.length) { el.innerHTML = '<div class="card ma-empty"><strong>No courses yet.</strong></div>'; return; }
+  cid = courses.some((c) => c.id === cid) ? cid : courses[0].id;
+  crSetHash(crRoute(dept, 'trainees/' + cid));
+  const [{ data: c }, { data: rows, error }] = await Promise.all([sb.rpc('course_view', { cid }), sb.rpc('course_progress_report', { cid })]);
+  if (error) { el.innerHTML = ''; return liveError(el, error); }
+  const items = crItems(c || {});
+  const people = (rows || []).map((r) => {
+    const done = (it) => (it.kind === 'quiz' ? (r.quizzes || []).some((a) => a.item_id === it.id && a.passed)
+      : it.kind === 'eval' ? (r.evaluations || []).some((e) => e.item_id === it.id && e.status === 'submitted' && e.passed) : (r.done || []).includes(it.id));
+    const next = items.find((it) => !done(it)), marking = (r.quizzes || []).find((a) => a.status === 'marking');
+    const failedEval = next && next.kind === 'eval' && (r.evaluations || []).some((e) => e.item_id === next.id && e.status === 'submitted' && !e.passed);
+    const failedQuiz = next && next.kind === 'quiz' && (r.quizzes || []).some((a) => a.item_id === next.id && a.status === 'marked' && !a.passed);
+    const self = r.discord_id === myDiscordId;
+    let st, pr, btn = '';
+    if (r.complete) { st = 'Finished'; pr = 4; }
+    else if (marking) { st = 'Exam to mark'; pr = 0; if (crCanAssess(dept) && !self) btn = `<button type="button" class="refresh small-btn" data-go="marking/${marking.id}">Mark</button>`; }
+    else if (next && next.kind === 'eval') { st = failedEval ? 'Practical not passed' : 'Ready for practical'; pr = 1; if (crCanAssess(dept) && !self) btn = `<button type="button" class="refresh small-btn" data-assess="${esc(cid)}:${esc(next.id)}:${esc(r.discord_id)}:${failedEval ? 1 : 0}">${failedEval ? 'Assess again' : 'Assess'}</button>`; }
+    else if (failedQuiz) { st = next.exam ? 'Exam not passed' : 'Quiz not passed'; pr = 2; }
+    else if (!r.counts.done) { st = 'Not started'; pr = 3; }
+    else { st = 'In progress'; pr = 2; }
+    const cls = pr === 0 || pr === 1 ? 'late' : st === 'Finished' ? 'done' : /not passed/.test(st) ? 'due' : 'soon';
+    return { r, next, st, cls, pr, btn, pct: r.counts.total ? Math.round((r.counts.done / r.counts.total) * 100) : 0 };
+  }).sort((a, b) => a.pr - b.pr || b.pct - a.pct || String(a.r.name).localeCompare(String(b.r.name)));
+  const need = people.filter((p) => p.pr <= 1).length;
+  el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>Courses</button>
+    <section class="card cr-trn">
+      <div class="dp-head"><h2>Trainee Progress</h2>${need ? `<span class="cr-pill late">${need} need${need === 1 ? 's' : ''} you</span>` : ''}</div>
+      ${courses.length > 1 ? `<div class="cr-trn-cs" role="group" aria-label="Course">${courses.map((x) => `<button type="button" class="chip${x.id === cid ? ' on' : ''}" data-tc="${esc(x.id)}" aria-pressed="${x.id === cid}">${esc(x.title)}</button>`).join('')}</div>` : `<p class="muted small">${esc(c ? c.title : '')}</p>`}
+      ${people.length ? `<div class="cr-trn-list">${people.map((p) => `<div class="cr-trn-row">
+        ${face({ name: p.r.name, discordId: p.r.discord_id, avatarUrl: p.r.avatar_url, size: 'm' })}
+        <div class="cr-trn-who"><strong>${esc(cleanName(p.r.name || p.r.discord_id))}</strong><span>${esc(p.r.rank || '')}${p.r.last_active ? `${p.r.rank ? ' · ' : ''}active ${esc(when(p.r.last_active))}` : ''}</span></div>
+        <div class="cr-trn-at"><span class="cr-mini"><i style="width:${p.pct}%"></i></span><span class="cr-trn-n">${p.r.counts.done} of ${p.r.counts.total}</span>
+          <span class="cr-trn-next">${p.r.complete ? 'Every step done' : p.next ? 'Up to: ' + esc(p.next.title) : ''}</span></div>
+        <span class="cr-pill ${p.cls}">${esc(p.st)}</span>
+        <div class="cr-trn-act">${p.btn}</div></div>`).join('')}</div>` : '<p class="muted small">Nobody is on this course yet.</p>'}
+    </section>`;
+  loadFaces(el);
+  el.querySelector('#cr-back').onclick = () => crGrid(el, dept);
+  el.onclick = (e) => {
+    const tc = e.target.closest('[data-tc]'); if (tc) return crTrainees(el, dept, tc.dataset.tc);
+    const g = e.target.closest('[data-go]'); if (g) return crTab(el, dept, g.dataset.go);
+    const as = e.target.closest('[data-assess]'); if (as) { const [a, b, w, ag] = as.dataset.assess.split(':'); return crAssessGo(el, dept, a, b, w, ag === '1'); }
+  };
 }
 
 // ---------- course blocks ----------
@@ -92,6 +203,7 @@ async function crGrid(el, dept) {
       ${crCanAssess(dept) ? `<button type="button" class="ghost" data-go="marking">Marking${marking.length ? ` <span class="cr-n">${marking.length}</span>` : ''}</button>` : ''}
       ${crCanEdit(dept) ? '<button type="button" class="ghost" data-go="manage">Manage courses</button><button type="button" class="refresh" data-go="new">New Course</button>' : ''}
     </div>
+    <div class="cr-top" id="cr-top"></div>
     ${mine.length ? `<section class="cr-sec"><h2 class="ma-day">Your Courses</h2><div class="cr-grid">${mine.map(crBlock).join('')}</div></section>` : ''}
     ${others.length ? `<section class="cr-sec"><h2 class="ma-day">${mine.length ? 'Other' : 'All'} ${esc(dept)} courses</h2><div class="cr-grid">${others.map(crBlock).join('')}</div></section>` : ''}
     ${!list.length ? `<div class="card ma-empty"><strong>No courses yet.</strong></div>` : ''}`;
@@ -105,9 +217,13 @@ async function crGrid(el, dept) {
       }
       return crTab(el, dept, g.dataset.go);
     }
+    const as = e.target.closest('[data-assess]');
+    if (as) { const [a, b, w, ag] = as.dataset.assess.split(':'); return crAssessGo(el, dept, a, b, w, ag === '1'); }
     const c = e.target.closest('[data-course]');
     if (c) crCourse(el, dept, c.dataset.course, '');
   };
+  const top = el.querySelector('#cr-top');
+  if (crCanAssess(dept)) crDeskCard(top, dept).then(() => crUpdatesCard(top, dept)); else crUpdatesCard(top, dept);
 
   function crBlock(c) {
     const due = c.due_at && !c.complete ? new Date(c.due_at) : null;
@@ -969,12 +1085,12 @@ function crEvalResult(it, ev) {
     ${(it.competencies || []).map((k) => { const lv = +(ev.levels || {})[k.id]; return `<tr><td>${esc(k.text)}</td><td><span class="cr-lvl l${lv}">${esc(CR_LEVELS[lv - 1] || '–')}</span></td><td class="muted">${esc((ev.comments || {})[k.id] || '')}</td></tr>`; }).join('')}
     </tbody></table></div>${(ev.comments || {})._overall ? `<p class="cr-overall">${esc(ev.comments._overall)}</p>` : ''}`;
 }
-async function crEvalForm(el, dept, c, it, who) {
+async function crEvalForm(el, dept, c, it, who, again = false) {
   const { data: ex } = await sb.rpc('course_eval_get', { cid: c.id, iid: it.id, who });
   const { data: rows } = await sb.rpc('course_progress_report', { cid: c.id });
   const person = (rows || []).find((r) => r.discord_id === who) || {};
   const levels = Object.assign({}, ex && ex.status === 'draft' ? ex.levels : {}), comments = Object.assign({}, ex && ex.status === 'draft' ? ex.comments : {});
-  const done = ex && ex.status === 'submitted';
+  const done = !again && ex && ex.status === 'submitted';   // again (0113): a fresh report after one that didn't pass
   const need = it.pass_level || 3;
   el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>${esc(c.title)}</button>
     <section class="card cr-step"><div class="cr-eval-h"><h2 class="cr-step-h">${esc(it.title)}</h2><span class="cr-pill aud">${esc(cleanName(person.name || who))}${person.rank ? ' · ' + esc(person.rank) : ''}</span></div>
@@ -1003,14 +1119,14 @@ async function crEvalForm(el, dept, c, it, who) {
     sv.disabled = false;
     const er = el.querySelector('#cr-everr');
     if (error) { er.textContent = error.message; er.hidden = false; return; }
-    if (sv.id === 'cr-evsubmit') return crCourse(el, dept, c.id, '');
+    if (sv.id === 'cr-evsubmit') { window.deskReloadTodo?.(); return crCourse(el, dept, c.id, ''); }
     sv.textContent = 'Saved';
   };
 }
 
 // ---------- marking queue (Assess courses) ----------
-async function crMarking(el, dept) {
-  crSetHash(crRoute(dept, 'marking'));
+async function crMarking(el, dept, focus = '') {
+  crSetHash(crRoute(dept, 'marking' + (focus ? '/' + focus : '')));
   el.innerHTML = '<div class="card"><p class="muted small">Loading…</p></div>';
   const { data, error } = await sb.rpc('course_marking', { dept });
   if (error) { el.innerHTML = ''; return liveError(el, error); }
@@ -1030,6 +1146,8 @@ async function crMarking(el, dept) {
       <div class="cr-step-foot"><span class="sp"></span><button type="button" class="refresh" data-submit="${a.id}">Send marks</button></div></section>`).join('')
     : '<div class="card ma-empty"><strong>Nothing to mark.</strong></div>'}`;
   el.querySelector('#cr-back').onclick = () => crGrid(el, dept);
+  const fc = focus && el.querySelector(`[data-a="${CSS.escape(String(focus))}"]`);
+  if (fc) { fc.classList.add('cr-focus'); fc.scrollIntoView({ block: 'start' }); fc.querySelector('[data-mq]')?.focus({ preventScroll: true }); }
   el.onclick = async (e) => {
     const b = e.target.closest('[data-submit]'); if (!b) return;
     const card = b.closest('[data-a]'), marks = {};
@@ -1038,6 +1156,7 @@ async function crMarking(el, dept) {
     const { error: er } = await sb.rpc('course_mark_attempt', { attempt_id: +b.dataset.submit, marks });
     if (er) { b.disabled = false; const p = card.querySelector('.error'); p.textContent = er.message; p.hidden = false; return; }
     card.innerHTML = '<p class="cr-markdone">Marked. They’ve been sent their result.</p>';
+    window.deskReloadTodo?.();
   };
 }
 
@@ -1526,6 +1645,9 @@ LIVE.mycourses = async (body) => {
       <div class="mc-act">${c.lock ? '<span class="muted small">Locked</span>' : `<a class="${s.key === 'passed' ? 'ghost' : 'refresh'} mc-go" href="${href}">${s.key === 'passed' ? 'Review' : s.key === 'new' ? 'Start' : 'Continue'}</a>`}</div>
     </div>`;
   }
-  body.onclick = (e) => { const b = e.target.closest('[data-mcd]'); if (b) { dept = b.dataset.mcd; draw(); } };
-  draw();
+  // Updates (0113) sit above the list in their own element, so switching department keeps them.
+  const upTop = document.createElement('div'); upTop.className = 'cr-top';
+  body.onclick = (e) => { const b = e.target.closest('[data-mcd]'); if (b) { dept = b.dataset.mcd; draw(); body.prepend(upTop); } };
+  draw(); body.prepend(upTop);
+  crUpdatesCard(upTop, null);
 };

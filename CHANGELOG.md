@@ -3,6 +3,19 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.57.0 (2026-12-09)
+
+**New:**
+- **Updates on Courses.** The top of Courses (and My Courses) lists your recent course updates, such as "7.1 Final Exam has been marked", "6.2 Practical Assessment: passed", or a course given to you or due soon. New ones are highlighted, and unread updates show as a badge on Courses, the department menu and the home page.
+- **Needs Doing, for markers.** Leaders, Directors and executives see a box at the top of Courses with every exam waiting to be marked and everyone ready for a practical, each with its own Mark or Assess button. These also show as red badges on Courses and the department menu, and as "exams to mark" and "practicals to assess" in Needs You on the home page.
+- **Trainee Progress.** One row per person on a course: how far they've got, the step they're up to, when they were last active, where they stand (Exam to mark, Ready for practical, In progress, Finished and so on) and the button for what they need next. Works on phones without scrolling sideways.
+- **Assess again.** Someone who didn't pass a practical can be assessed again from Needs Doing or Trainee Progress.
+
+**Changed:**
+- Mark opens Marking at that person's exam.
+
+Database change: yes (0113: `course_notices.read_at`, `course_updates`, `course_updates_read`, `course_desk`; `course_progress_report` and `my_todo` give more).
+
 ## 0.56.1 (2026-12-09)
 
 **Fixed:**

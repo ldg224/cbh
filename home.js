@@ -198,6 +198,10 @@ function drawNeeds() {
     const more = n0(t.inactive) - (t.inactive_list || []).length;
     if (more > 0) notes.push({ ico: 'clock', c: '#e8890c', t: `${plural(more, 'more quiet member')}`, s: d.name, b: 'See all', href: base + '/members' });
     if (n0(t.failed)) out.push({ ico: 'error', c: '#c42b2b', t: `${plural(n0(t.failed), 'rank change')} didn\u2019t go through`, s: d.name, b: 'See why', href: base + '/history' });
+    // Course marking (0113): exams waiting to be marked and people ready for a practical, straight to the page for it.
+    if (n0(t.courses_mark)) out.push({ ico: 'graduation-cap', c, t: `${plural(n0(t.courses_mark), 'exam')} to mark`, s: d.name, b: 'Mark', href: base + '/courses/marking' });
+    if (n0(t.courses_assess)) out.push({ ico: 'graduation-cap', c, t: `${plural(n0(t.courses_assess), 'practical')} to assess`, s: d.name, b: 'Open', href: base + '/courses/trainees' });
+    if (n0(t.courses_updates)) notes.push({ ico: 'graduation-cap', c: '#e8890c', t: `${plural(n0(t.courses_updates), 'course update')}`, s: d.name, b: 'See', href: '#courses' });
     // Assigned courses I haven't finished (0057): overdue ones need you; the rest are notes until they're due.
     for (const cr of (t.courses_list || [])) {
       const due = cr.due_at ? new Date(cr.due_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
