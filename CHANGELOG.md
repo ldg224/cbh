@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.60.0 (2026-12-10)
+
+**Changed:**
+- **The bot reacts faster and asks less.** The database now tells the bot when something changes, so things done on the website usually reach Discord within a few seconds. The bot's database requests drop by about 97%, which keeps the logs small.
+
+Database change: yes (0116: `bot_ping`, `bot_ping_trigger`, and a `zz_bot_ping` trigger on the 14 tables the bot watches).
+
 ## 0.59.0 (2026-12-09)
 
 **New:**
