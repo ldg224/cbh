@@ -9,7 +9,7 @@ version number). Newest first. How versions work and how to roll back: `docs/REL
 - **Phone notifications.** Trauma calls, Code Blue and new patients can reach your phone or computer even when CBH is closed. Tap **Turn on** on the Chart, or use the Notifications switch in the alert settings. They show the room, never a patient's name, and tapping one opens the Chart. Logging out stops them on that device.
 - On iPhone and iPad they need the home-screen app: Share, then Add to Home Screen. If CBH is already on the home screen and they don't turn on, delete it and add it again.
 
-Database change: yes (0117: `push_subs`, `push_outbox`, `push_save`, `push_remove`, `push_claim`, and a `zz_push` trigger on four Chart tables; turns on `pg_net`). New Edge Function: `push-send`.
+Database change: yes (0117: `push_subs`, `push_outbox`, `push_save`, `push_remove`, `push_claim`, and a `zz_push` trigger on four Chart tables; turns on `pg_net`). Added the same day, with no new version: 0118, notifications only go to people on shift. New Edge Function: `push-send`.
 
 ## 0.61.1 (2026-12-15)
 
