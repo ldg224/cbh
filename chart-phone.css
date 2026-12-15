@@ -202,3 +202,14 @@ body.fp-open { overflow: hidden; }
 .chx .fpx .fp-amb b, .chx .fpx .fp-corr b { font-size: 7.5px; }
 .chx .fp-launch .fp-out { background: #fff; }
 .chx .ph-head + .map-sw { margin: -4px 0 4px; align-self: flex-start; }
+
+/* ---------- the Chart stays put and its parts scroll (the user, 15 Dec 2026: as a home-screen app on iPhone the whole
+   page moved instead) ---------- */
+html:has(body.desk.in-chart) { overflow: hidden; overscroll-behavior: none; }
+body.desk.in-chart { min-height: 0; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+body.desk.in-chart.phone main { height: calc(100vh - var(--desk-top) - 8px); height: calc(100dvh - var(--desk-top) - env(safe-area-inset-top, 0px) - 8px); }
+body.phone .chx .phone-ui { min-height: 0; overflow-x: hidden; overflow-y: auto; }
+body.phone .chx .phone-ui > .ph-screen { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+body.phone .chx .phone-ui > .ph-screen > * { flex-shrink: 0; flex-basis: auto; }
+body.phone .chx .phone-ui > .ph-nav { position: relative; flex: none; z-index: 6; }
+.chx .pane-sec, .chx .drawer { overscroll-behavior: contain; }

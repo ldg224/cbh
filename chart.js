@@ -1328,14 +1328,15 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     if (S.role === 'super') return 'background:linear-gradient(135deg,#2ED3C6,#3A82D0)';
     const c = deptColour(S.rdept || 'Nursing'); return `background:linear-gradient(135deg,color-mix(in srgb,${c} 72%,white),color-mix(in srgb,${c} 88%,#0B1E4A))`; };
   const roleCard = (cls = '', extra = '') => `<div class="role-card ${cls}" style="${roleGrad()}" data-role="${S.role || ''}" data-dept="${esc(S.rdept || '')}"><span>You</span><b>${esc(roleLabel())}</b><small>${esc(roleSub())}</small>
-    <div class="rc-alerts">${extra}<button type="button" class="snd-chip${A.on ? ' on' : ''}" data-a="sndtoggle" aria-pressed="${A.on}" title="${A.on ? 'Mute alert sounds' : 'Turn alert sounds on'}">${A.on ? 'Sounds on' : 'Muted'}</button><button type="button" class="snd-set" data-a="alertset" aria-expanded="${!!S.alertSet}" aria-label="Alert settings" title="Alert settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></button></div></div>${S.alertSet ? alertSettings() : ''}`;
+    <div class="rc-alerts">${extra}<button type="button" class="snd-chip${A.on ? ' on' : ''}" data-a="sndtoggle" aria-pressed="${A.on}" title="${A.on ? 'Mute routine sounds' : 'Turn routine sounds on'}">${A.on ? 'Sounds on' : 'Routine muted'}</button><button type="button" class="snd-set" data-a="alertset" aria-expanded="${!!S.alertSet}" aria-label="Alert settings" title="Alert settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></button></div></div>${S.alertSet ? alertSettings() : ''}`;
   // ---------- ALERTS (owner, 19 Nov 2026; louder and repeating, the user 21 Nov 2026: "louder alarms so people know and make
   // them play until they check the tab for everything all sounds") ----------
   // Alarm-style two-tone patterns (square/saw through a filter and a compressor, near full gain). Code Blue and the Trauma
   // call are the most urgent. An alert that arrives while the tab isn't being looked at repeats (urgent every 3 s, others
   // every 5 s) and flashes the tab title and icon until the page is visible AND focused, or is clicked or tapped. One
-  // that arrives while it's being looked at plays once (urgent: twice). The Trauma call siren repeats until On my way or
-  // Can't come (tcTick) and ignores the mute; every other sound follows it.
+  // that arrives while it's being looked at plays once (urgent: twice). A Trauma call is the siren then a spoken advisory:
+  // repeating for the people called until On my way or Can't come, once for anyone who could join (tcTick). Trauma and
+  // Code Blue always play at full volume (the user, 15 Dec 2026); the mute and volume are for the routine sounds.
   const A = Object.assign({ on: true, vol: 0.8, desk: false, asked: false }, load('alerts', {}));
   const saveA = () => save('alerts', { on: A.on, vol: A.vol, desk: A.desk, asked: A.asked });
   let actx = null, bus = null, flashT = null, flashTitle0 = null;
@@ -1352,6 +1353,10 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   arm();   // made now (suspended until the first click where the browser asks for one), so we know whether to show the strip
   // Browsers only allow sound after the person has clicked or typed on the page once: any click or key unlocks it.
   ['pointerdown', 'keydown', 'touchend'].forEach((ev) => document.addEventListener(ev, arm, { capture: true }));
+  // iPhones only let a page speak later if it has spoken once during a tap: a silent one on the first tap.
+  ['pointerup', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (voiceOn || !('speechSynthesis' in window)) return; voiceOn = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* no voice */ } }, { capture: true }));
+  let voiceOn = false;
   // [frequency, start s, length s] or [from, start, length, to] for a sweep
   const TONES = {
     arrival: { wave: 'triangle', lvl: .55, notes: [[784, 0, .16], [988, .2, .22]] },
@@ -1363,18 +1368,19 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     code: { wave: 'square', lvl: 1, notes: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i % 2 ? 784 : 1175, i * .15, .13]) },
     trauma: { wave: 'sawtooth', lvl: 1, notes: [[650, 0, .45, 1300], [1300, .45, .45, 650], [650, .9, .45, 1300], [1300, 1.35, .5, 650]] },
   };
-  const URGENT = { code: 1, trauma: 1 };
+  const URGENT = { code: 1, trauma: 1 }, TC_KIND = { trauma: 1, tcjoin: 1 };   // tcjoin: a Trauma call you could join
   const SND = { plays: [] };   // the preview harness reads this (LOCAL only)
-  function tone(kind) {
-    const t = TONES[kind] || TONES.req; if ((!A.on && kind !== 'trauma') || !actx) return;
-    if (actx.state !== 'running') { arm(); return; }
-    const now = actx.currentTime + .02, vol = (kind === 'trauma' ? Math.max(A.vol, .7) : A.vol) * t.lvl * .9;
+  function tone(kind, after = 0) {   // returns its output node, so a siren can be cut off
+    const t = TONES[kind] || TONES.req; if ((!A.on && !URGENT[kind]) || !actx) return null;
+    if (actx.state !== 'running') { arm(); return null; }
+    const now = actx.currentTime + .02 + after, vol = (URGENT[kind] ? 1 : A.vol) * t.lvl * .9;
     const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.connect(actx._in);
     t.notes.forEach(([f, at, dur, to]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = t.wave; o.frequency.setValueAtTime(f, now + at);
       if (to) o.frequency.linearRampToValueAtTime(to, now + at + dur);
       g.gain.setValueAtTime(0, now + at); g.gain.linearRampToValueAtTime(vol, now + at + .01); g.gain.setValueAtTime(vol, now + at + dur - .03); g.gain.linearRampToValueAtTime(0, now + at + dur);
       o.connect(g).connect(lp); o.start(now + at); o.stop(now + at + dur + .02); });
     if (LOCAL) SND.plays.push({ kind, at: Date.now() });
+    return lp;
   }
   // The tab is being looked at: visible and focused.
   const looking = () => !document.hidden && document.hasFocus();
@@ -1407,12 +1413,12 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // Seen: everything pending stops (the Trauma call siren carries on until it's answered).
   const seen = () => { if (!looking()) return; pending.clear(); flashStop(); };
   // A Trauma call answered or over: its alarm stops everywhere (siren, pending list, title and icon).
-  const tcSilence = () => { [...pending].forEach(([k, x]) => { if (x.kind === 'trauma') pending.delete(k); }); unflash(); };
+  const tcSilence = () => { [...pending].forEach(([k, x]) => { if (x.kind === 'trauma') pending.delete(k); }); if (tcRun && tcRun.picked) tcHush(); unflash(); };
   window.addEventListener('focus', seen); document.addEventListener('visibilitychange', seen);
   ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { pending.clear(); flashStop(); }, { capture: true }));
   function alertMe(kind, label, body, pid) {
     const urgent = !!URGENT[kind];
-    tone(kind); if (urgent && kind !== 'trauma' && looking()) setTimeout(() => tone(kind), 1600);   // the trauma siren then repeats from tcTick
+    if (!TC_KIND[kind]) { tone(kind); if (urgent && looking()) setTimeout(() => tone(kind), 1600); }   // tcTick plays the Trauma calls
     if (!looking()) { pending.set(`${kind}:${pid || label}:${Date.now()}`, { kind, label, last: Date.now() }); flashStart(); }
     if (A.desk && !looking() && 'Notification' in window && Notification.permission === 'granted') {
       try { const n = new Notification(`${label} – CBH Chart`, { body, tag: `${kind}-${pid || ''}`, icon: 'assets/cbh-icon.svg', requireInteraction: urgent, renotify: true });
@@ -1421,7 +1427,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // repeat what's unseen: urgent every 3 s, the rest every 5 s; one sound at a time, the most urgent first
   setInterval(() => {
     if (!pending.size) return; if (looking()) { seen(); return; }
-    const due = [...pending.values()].filter((x) => x.kind !== 'trauma' && Date.now() - x.last >= (RING[x.kind] || RING_ROUTINE)); if (!due.length) return;
+    const due = [...pending.values()].filter((x) => !TC_KIND[x.kind] && Date.now() - x.last >= (RING[x.kind] || RING_ROUTINE)); if (!due.length) return;
     const pick = due.find((x) => URGENT[x.kind]) || due[0]; tone(pick.kind); due.forEach((x) => { x.last = Date.now(); });
   }, 500);
   // "Click to turn on alarm sounds": once per page load, while the browser still has sound locked
@@ -1444,11 +1450,11 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     tcWatch(); svWatch(); bayWatch(); callMoveWatch();
   }
   const alertSettings = () => `<div class="alert-pop" role="dialog" aria-label="Alert settings"><div class="ma-h"><b>Alerts</b><button type="button" class="link" data-a="alertset">Done</button></div>
-    <button type="button" class="dm-t${A.on ? ' on' : ''}" data-a="sndtoggle" aria-pressed="${A.on}">Sounds</button>
-    <label class="vol"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value="${A.vol}" data-vol aria-label="Alert volume"></label>
+    <button type="button" class="dm-t${A.on ? ' on' : ''}" data-a="sndtoggle" aria-pressed="${A.on}">Routine sounds</button>
+    <label class="vol"><span>Routine volume</span><input type="range" min="0" max="1" step="0.05" value="${A.vol}" data-vol aria-label="Routine sounds volume"></label>
     <button type="button" class="dm-t${A.desk ? ' on' : ''}" data-a="desktoggle" aria-pressed="${A.desk}"${'Notification' in window ? '' : ' disabled'}>Desktop alerts</button>
     <div class="row-btns"><button type="button" class="btn small ghost" data-a="sndtest">Test sound</button><button type="button" class="btn small ghost" data-a="sndtestcode">Test Code Blue</button></div>
-    <small class="muted">${'Notification' in window && Notification.permission === 'denied' ? 'Desktop alerts are blocked in this browser\u2019s settings. ' : ''}On a phone, alerts only work while the CBH page is open.</small></div>`;
+    <small class="muted">Trauma calls and Code Blue always play at full volume. ${'Notification' in window && Notification.permission === 'denied' ? 'Desktop alerts are blocked in this browser\u2019s settings. ' : ''}On a phone, alerts only work while the CBH page is open.</small></div>`;
   async function askDesk() { if (!('Notification' in window)) { toast('This browser can\u2019t show desktop alerts.'); return; }
     const r = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); A.desk = r === 'granted'; A.asked = true; saveA();
     toast(A.desk ? 'Desktop alerts are on. You\u2019ll get them even when this tab is in the background.' : 'Desktop alerts are off. You can turn them on in the role card.'); render(); }
@@ -1899,17 +1905,45 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     if (c.members.some((m) => m.sid === sid && m.state !== 'declined')) { toast(`${esc(nm(sid))} is already on the call.`); return true; }
     call('chart_call_add', { p_call: c.id, p_people: [tcPerson(sid)] }, `${esc(nm(sid))} called to ${esc(roomWord(room))}.`); return true;
   }
-  // the alert sound repeats every few seconds while the full-screen alert is up (even when Chart sounds are muted)
-  let tcRing = 0;
-  function tcTick() { if (!(S.myCall && S.myCall.state === 'called')) { tcRing = 0; return; }
-    if (Date.now() - tcRing >= 3000) { tcRing = Date.now(); arm(); tone('trauma'); try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch { /* fine */ } } }
-  const tcStop = (id, state) => { tcRing = Date.now() + 60000; if (id) { S.tcAnswered = { id: +id, state, at: Date.now() }; if (S.myCall && S.myCall.id === +id) S.myCall = state === 'declined' ? null : { ...S.myCall, state }; } tcSilence(); };
+  // The siren (about 6 s), then the advisory read out. Called: over and over until they answer. Could join: once.
+  let tcRun = null, tcRest = 0;
+  const tcOnce = new Map();   // call id -> when it came in: still to play once (it waits up to a minute for sound to unlock)
+  function tcHush() { const r = tcRun; if (!r) return; tcRun = null; r.timers.forEach(clearTimeout); r.outs.forEach((o) => { if (o) o.disconnect(); });
+    try { speechSynthesis.cancel(); } catch { /* no voice */ } }
+  // "Attention. Trauma call. Trauma Bay 1. Ambulance, 4 minutes. Needed: 2 Medical, 1 Nursing." Never a patient's name.
+  const tcWords = (c) => { const p = callPt(c), amb = p && p.stage === 'incoming' ? tcWhat(c).replace(/^ambulance (\d+) min$/, (_, n) => `ambulance, ${n} minute${n === '1' ? '' : 's'}`) : '';
+    return ['Attention', 'Trauma call', tcAt(c), amb, tcSum(c.want) ? `Needed: ${tcList(c.want)}` : ''].filter(Boolean).join('. ') + '.'; };
+  function tcSay(c, done) {
+    if (!('speechSynthesis' in window)) { done(); return; }
+    const u = new SpeechSynthesisUtterance(tcWords(c)); u.lang = /^en/i.test(navigator.language) ? navigator.language : 'en-US'; u.rate = .95; u.volume = 1;
+    u.onend = done; u.onerror = done; if (tcRun) tcRun.say = u;   // kept, or some browsers drop it before onend
+    if (LOCAL) SND.plays.push({ kind: 'advisory', text: u.text, at: Date.now() });
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  function tcPlay(c, picked) {
+    tcHush(); const run = tcRun = { id: c.id, picked, outs: [0, 1.9, 3.8].map((at) => tone('trauma', at)), timers: [] };
+    const done = () => { if (tcRun !== run) return; tcHush(); tcRest = Date.now() + 1000; };
+    run.timers = [setTimeout(() => { if (tcRun === run) tcSay(callById(c.id) || c, done); }, 5900), setTimeout(done, 25000)];
+  }
+  function tcTick() {
+    const picked = S.myCall && S.myCall.state === 'called' ? callById(S.myCall.id) : null;
+    if (tcRun && (tcRun.picked ? !picked : picked || S.myCall || S.tcLater.has(tcRun.id) || !callById(tcRun.id))) tcHush();   // answered, joined, Not now, or over
+    if (picked) { tcOnce.clear(); try { if (navigator.vibrate && Date.now() - tcBuzz >= 3000) { tcBuzz = Date.now(); navigator.vibrate([300, 120, 300, 120, 300]); } } catch { /* fine */ } }
+    [...tcOnce].forEach(([id, at]) => { if (S.myCall || S.tcLater.has(id) || !callById(id) || Date.now() - at > 60000) tcOnce.delete(id); });
+    if (tcRun || Date.now() < tcRest || !(picked || tcOnce.size)) return;
+    if (!audioOk()) { arm(); return; }
+    if (picked) { tcPlay(picked, true); return; }
+    const id = tcOnce.keys().next().value; tcOnce.delete(id); tcPlay(callById(id), false);
+  }
+  let tcBuzz = 0;
+  const tcStop = (id, state) => { tcHush(); if (id) { S.tcAnswered = { id: +id, state, at: Date.now() }; if (S.myCall && S.myCall.id === +id) S.myCall = state === 'declined' ? null : { ...S.myCall, state }; } tcSilence(); };
   const W_TC = { ready: false, called: new Set(), join: new Set() };
   function tcWatch() {
     const called = new Set(S.myCall && S.myCall.state === 'called' ? [S.myCall.id] : []), join = new Set(tcJoinable().map((c) => c.id));
     if (W_TC.ready) {
-      [...called].filter((id) => !W_TC.called.has(id)).forEach((id) => { const c = callById(id); if (c) { alertMe('trauma', 'TRAUMA CALL', `${tcAt(c)}${tcWhat(c) ? ' · ' + tcWhat(c) : ''}`, c.pid); tcRing = Date.now(); } });
-      [...join].filter((id) => !W_TC.join.has(id)).forEach((id) => { const c = callById(id); if (c && S.role !== 'super') alertMe('req', 'Trauma call', `${tcAt(c)} needs ${tcList(c.open)}`, c.pid); });
+      [...called].filter((id) => !W_TC.called.has(id)).forEach((id) => { const c = callById(id); if (c) alertMe('trauma', 'TRAUMA CALL', `${tcAt(c)}${tcWhat(c) ? ' · ' + tcWhat(c) : ''}`, c.pid); });
+      [...join].filter((id) => !W_TC.join.has(id)).forEach((id) => { const c = callById(id); if (c && S.role !== 'super') { tcOnce.set(id, Date.now()); alertMe('tcjoin', 'Trauma call', `${tcAt(c)} needs ${tcList(c.open)}`, c.pid); } });
+      tcTick();
     }
     Object.assign(W_TC, { ready: true, called, join });
   }
@@ -2332,11 +2366,22 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
   const app = document.createElement('div'); app.className = 'chx'; app.id = 'chx';
   if (POP) document.body.classList.add('cbh-pop');
   wireFpz();
-  const AREAS = ['.pane-sec', '.pp-screen'];
-  const areaKey = (sel) => (sel === '.pane-work' ? `${S.open}|${S.tab}` : sel === '.pane-sec' ? S.sec + S.deskTab : sel === '.pp-screen' ? 'pp' : sel === 'page' ? (isPhone() ? JSON.stringify(top()) : 'c') : 'same');
+  const AREAS = ['.pane-sec', '.pp-screen', '.ph-screen'];
+  const areaKey = (sel) => (sel === '.pane-work' ? `${S.open}|${S.tab}` : sel === '.pane-sec' ? S.sec + S.deskTab : sel === '.pp-screen' ? 'pp' : sel === 'page' || sel === '.ph-screen' ? (isPhone() ? JSON.stringify(top()) : 'c') : 'same');
   const sig = (el) => { if (!el || el === document.body) return null; if (el.id) return '#' + CSS.escape(el.id);
     const a = [...el.attributes].filter((x) => x.name.startsWith('data-') && x.name !== 'data-since').map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
     return a ? el.tagName.toLowerCase() + a : null; };
+  // On phones .ph-screen is what scrolls, so a redraw keeps that element and swaps what's in and around it: replacing it
+  // would stop a scroll halfway (the Chart can redraw every 3 s).
+  function drawView(html) {
+    const v = $('#chx-view'), old = v.querySelector(':scope > .phone-ui > .ph-screen'), t = document.createElement('div');
+    if (old) t.innerHTML = html;
+    const nw = old && t.querySelector(':scope > .phone-ui > .ph-screen');
+    if (!nw) { v.innerHTML = html; return; }
+    const around = (o, n) => { const box = o.parentNode; [...box.childNodes].forEach((x) => { if (x !== o) x.remove(); });
+      while (n.previousSibling) box.prepend(n.previousSibling); while (n.nextSibling) box.append(n.nextSibling); o.className = n.className; };
+    around(old.parentNode, nw.parentNode); around(old, nw); old.replaceChildren(...nw.childNodes);
+  }
   function render() {
     drawnWithData = !!SNAP;
     const se = document.scrollingElement;
@@ -2347,14 +2392,14 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     // every click). It slides in only when a different patient opens; otherwise only its content is swapped, and only
     // when something in it actually changed (ticking timers don't count), keeping its scroll and focus.
     if (!$('#chx-view')) app.innerHTML = '<div id="chx-view"></div><div id="chx-dhost"></div><div class="cx-toast" id="chx-toast" role="status" hidden></div>';
-    $('#chx-view').innerHTML = (isPhone() ? phone() : computer());
+    drawView(isPhone() ? phone() : computer());
     // Supervisors on the floor plan: the record docks beside the plan and shrinks it, so the beds stay in view (audit #6).
     const dock = !isPhone() && S.role === 'super' && S.sec === 'plan' && !!S.open;
     $('#chx-view').classList.toggle('docked-view', dock); $('#chx-dhost').classList.toggle('docked', dock); document.body.classList.toggle('phone', isPhone());
     drawer();
     app.classList.toggle('is-phone', isPhone()); document.body.classList.toggle('fp-open', !!S.fp);
     if (!POP) alertWatch();   // a pop-out window stays quiet: the main window sounds the alerts
-    AREAS.forEach((sel) => { const e = $(sel), b = before[sel]; if (e && b && b[1] === areaKey(sel)) e.scrollTop = b[0]; });
+    AREAS.forEach((sel) => { const e = $(sel), b = before[sel]; if (e) e.scrollTop = b && b[1] === areaKey(sel) ? b[0] : 0; });
     se.scrollTop = before.page[1] === areaKey('page') ? before.page[0] : 0;
     render.keys = { page: areaKey('page'), ...Object.fromEntries(AREAS.map((sel) => [sel, areaKey(sel)])) };
     if (!isPhone()) { sizeBoard(); placePop(); placeSvPop(); }
@@ -2538,7 +2583,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     else if (ds.a === 'changerole') { if (mine().length) { S.endShift = 'role'; if (S.role === 'room') { S.sec = 'myroom'; S.ph = [{ s: 'myroom' }]; } toast('Hand over or finish your patients before changing role.'); }
       else { Object.assign(S, { open: null, pick: false }); leaveRole(); } }
     else if (ds.a === 'rail') S.railOpen = !S.railOpen;
-    else if (ds.a === 'sndtoggle') { A.on = !A.on; saveA(); arm(); if (A.on) tone('patient'); toast(A.on ? 'Alert sounds on.' : 'Alert sounds muted.'); }
+    else if (ds.a === 'sndtoggle') { A.on = !A.on; saveA(); arm(); if (A.on) tone('patient'); toast(A.on ? 'Routine sounds on.' : 'Routine sounds muted. Trauma calls and Code Blue still play.'); }
     else if (ds.a === 'alertset') { S.alertSet = !S.alertSet; if (S.alertSet) S.railOpen = true; }
     else if (ds.a === 'sndtest') { arm(); const was = A.on; A.on = true; tone('patient'); A.on = was; }
     else if (ds.a === 'sndunlock') { arm(); S.sndStripGone = true; setTimeout(() => { if (audioOk()) { tone('arrival'); toast('Alarm sounds are on.'); } }, 150); }

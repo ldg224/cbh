@@ -3,6 +3,19 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.61.0 (2026-12-15)
+
+**New:**
+- **Trauma calls are read out.** After about 6 seconds of siren, a voice says where the call is, when the ambulance arrives and who's needed. It never says a patient's name. People called hear it until they press On my way or Can't come; anyone who could join hears it once.
+
+**Changed:**
+- **Trauma calls and Code Blue can't be muted.** They always play at full volume. The mute and volume now only change the routine sounds.
+
+**Fixed:**
+- **Scrolling the Chart on phones and upright tablets.** A patient's chart (and the other Chart screens) now scrolls on its own while the top bar and tabs stay put. Before, the whole page moved and the bottom of the chart couldn't be reached.
+
+Database change: no.
+
 ## 0.60.0 (2026-12-10)
 
 **Changed:**
