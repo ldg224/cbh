@@ -302,7 +302,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     try {
       const s = await Promise.race([rpc('chart_poll', { p_since_rev: now ? 0 : REV }), new Promise((_, no) => setTimeout(() => no(new Error('The Chart is taking too long to answer.')), 15000))]);
       onPage = app.isConnected;
-      S.pollErr = null;
+      S.pollErr = null; if (PUSH.check) PUSH.check();
       const changed = !!(s && !s.unchanged); if (changed) { ingest(s); document.dispatchEvent(new Event('cbh-chart-poll')); }
       if (onPage && (changed || !drawnWithData)) { if (drag) dirty = true; else render(); }
       if (!onPage && SNAP) { try { alertWatch(); } catch (e2) { console.error('CBH Chart alerts:', e2); } }
@@ -793,12 +793,20 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     <button type="button" class="cp-main" data-open="${p.id}"><b>${esc(p.name)}${p.age ? ', ' + p.age : ''}</b>${upill(p.urgency)}<span class="cp-sub">${esc(p.room || p.where || 'No bed')} · ${esc(status(p))}${teamChips(p)}</span>${flags(p) ? `<span class="cp-flags">${flags(p)}</span>` : ''}${(() => { const n = p.nurse === 'me' && nextBar(p); return n ? `<span class="cp-nx">Next: ${esc((n.primary || '').replace(/<[^>]*>/g, ' ').replace(/\s*\d+:\d\d\s*$/, '').replace(/\s+/g, ' ').trim() || n.step)}</span>` : ''; })()}</button></div>`;
 
   // ---------- PATIENT CARE: ROOM ----------
+  // Notifications: real ones where the browser has them (chart-push.js), else the old pop-ups while CBH is open.
+  const PUSH = window.CBHPush || { state: 'none', covers: {} };
+  const notifOn = () => PUSH.state === 'on' || (PUSH.state === 'none' && A.desk);
+  const IOS_HOW = 'On iPhone and iPad, notifications need the app: tap Share, then Add to Home Screen, and open CBH from there.';
+  const pushOffer = () => { if (A.pushAsked || S.alertSet || notifOn() || POP || (PUSH.state === 'none' && !('Notification' in window))) return '';
+    return PUSH.state === 'install' ? `<div class="desk-offer"><span>${IOS_HOW}</span><button type="button" class="btn small ghost" data-a="deskno">OK</button></div>`
+      : `<div class="desk-offer"><span>Get Trauma calls, Code Blue and new patients on this device${PUSH.state === 'off' ? ', even when CBH is closed' : ''}?</span><span class="row-btns"><button type="button" class="btn small" data-a="deskyes">Turn on</button><button type="button" class="btn small ghost" data-a="deskno">Not now</button></span></div>`; };
+  document.addEventListener('cbh-push', () => { if (app.isConnected) render(); });
   function myRoomSection() {
     const beds = bedsOf('me'), m = mine(), cap = roomCap();
     if (!beds.length) S.pick = true;
     if (S.pick) return pickSection();
     const asg = m.filter((p) => p.phase === 'assigned'), rest = m.filter((p) => p.phase !== 'assigned');
-    const deskOffer = !A.asked && 'Notification' in window ? `<div class="desk-offer"><span>Get alerts even when this tab is in the background?</span><span class="row-btns"><button type="button" class="btn small ghost" data-a="deskyes">Turn on</button><button type="button" class="btn small ghost" data-a="deskno">Not now</button></span></div>` : '';
+    const deskOffer = isPhone() ? '' : pushOffer();   // phones show it under the role card, for every role
     // A new patient takes over the top. Phone: a sticky card with the big Accept. Computer: the record opens with Accept as
     // its primary, so this card just opens it (one home per action).
     const gotIt = isPhone() ? '' : asg.map((p) => `<div class="gotit${isPhone() ? ' sticky' : ''}" style="--u:${U(p.urgency).colour}"><span class="lab">${p.inRoom ? 'Waiting in your room' : 'New patient'}</span><b>${esc(p.name)}${p.age ? ', ' + p.age : ''}${teamChips(p)}</b>${upill(p.urgency)}
@@ -1338,8 +1346,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // that arrives while it's being looked at plays once (urgent: twice). A Trauma call is the siren then a spoken advisory:
   // repeating for the people called until On my way or Can't come, once for anyone who could join (tcTick). Trauma and
   // Code Blue always play at full volume (the user, 15 Dec 2026); the mute and volume are for the routine sounds.
-  const A = Object.assign({ on: true, vol: 0.8, desk: false, asked: false }, load('alerts', {}));
-  const saveA = () => save('alerts', { on: A.on, vol: A.vol, desk: A.desk, asked: A.asked });
+  const A = Object.assign({ on: true, vol: 0.8, desk: false, asked: false, pushAsked: false }, load('alerts', {}));
+  const saveA = () => save('alerts', { on: A.on, vol: A.vol, desk: A.desk, asked: A.asked, pushAsked: A.pushAsked });
   let actx = null, bus = null, flashT = null, flashTitle0 = null;
   const audioOk = () => !!(actx && actx.state === 'running');
   function arm() {
@@ -1421,7 +1429,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     const urgent = !!URGENT[kind];
     if (!TC_KIND[kind]) { tone(kind); if (urgent && looking()) setTimeout(() => tone(kind), 1600); }   // tcTick plays the Trauma calls
     if (!looking()) { pending.set(`${kind}:${pid || label}:${Date.now()}`, { kind, label, last: Date.now() }); flashStart(); }
-    if (A.desk && !looking() && 'Notification' in window && Notification.permission === 'granted') {
+    if (A.desk && !(PUSH.state === 'on' && PUSH.covers[kind]) && !looking() && 'Notification' in window && Notification.permission === 'granted') {
       try { const n = new Notification(`${label} – CBH Chart`, { body, tag: `${kind}-${pid || ''}`, icon: 'assets/cbh-icon.svg', requireInteraction: urgent, renotify: true });
         n.onclick = () => { window.focus(); if (pid && byId(pid) && ['care', 'queue'].includes(byId(pid).stage)) { if (isPhone()) S.ph = [S.ph[0], { s: 'patient', id: pid }]; else S.open = pid; } n.close(); render(); }; } catch { /* fine */ } }
   }
@@ -1453,10 +1461,19 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const alertSettings = () => `<div class="alert-pop" role="dialog" aria-label="Alert settings"><div class="ma-h"><b>Alerts</b><button type="button" class="link" data-a="alertset">Done</button></div>
     <button type="button" class="dm-t${A.on ? ' on' : ''}" data-a="sndtoggle" aria-pressed="${A.on}">Routine sounds</button>
     <label class="vol"><span>Routine volume</span><input type="range" min="0" max="1" step="0.05" value="${A.vol}" data-vol aria-label="Routine sounds volume"></label>
-    <button type="button" class="dm-t${A.desk ? ' on' : ''}" data-a="desktoggle" aria-pressed="${A.desk}"${'Notification' in window ? '' : ' disabled'}>Desktop alerts</button>
+    <button type="button" class="dm-t${notifOn() ? ' on' : ''}" data-a="desktoggle" aria-pressed="${notifOn()}"${PUSH.state === 'install' || !('Notification' in window) ? ' disabled' : ''}>Notifications</button>
     <div class="row-btns"><button type="button" class="btn small ghost" data-a="sndtest">Test sound</button><button type="button" class="btn small ghost" data-a="sndtestcode">Test Code Blue</button></div>
-    <small class="muted">Trauma calls and Code Blue always play at full volume. ${'Notification' in window && Notification.permission === 'denied' ? 'Desktop alerts are blocked in this browser\u2019s settings. ' : ''}On a phone, alerts only work while the CBH page is open.</small></div>`;
-  async function askDesk() { if (!('Notification' in window)) { toast('This browser can\u2019t show desktop alerts.'); return; }
+    <small class="muted">Trauma calls and Code Blue always play at full volume. ${'Notification' in window && Notification.permission === 'denied' ? 'Notifications are blocked in this device\u2019s settings. ' : ''}${PUSH.state === 'install' ? IOS_HOW : PUSH.state === 'none' ? 'On a phone, alerts only work while the CBH page is open.' : ''}</small></div>`;
+  async function askDesk() {
+    A.pushAsked = true; saveA();
+    if (PUSH.state === 'off') {
+      toast('Turning on notifications…', 30000);   // the first time on a device can take a while
+      try { const r = await PUSH.on(); if (r === 'on') { A.desk = true; saveA(); }
+        toast(r === 'on' ? 'Notifications are on for this device.' : r === 'denied' ? 'Notifications are blocked. Allow them for CBH in this device\u2019s settings.' : 'Notifications are off.'); }
+      catch (e) { console.error('CBH notifications:', e); toast('Notifications couldn\u2019t be turned on. Try again.'); }
+      render(); return;
+    }
+ if (!('Notification' in window)) { toast('This browser can\u2019t show desktop alerts.'); return; }
     const r = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); A.desk = r === 'granted'; A.asked = true; saveA();
     toast(A.desk ? 'Desktop alerts are on. You\u2019ll get them even when this tab is in the background.' : 'Desktop alerts are off. You can turn them on in the role card.'); render(); }
 
@@ -1724,7 +1741,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
       oncall: [['reqs', 'Requests', openReqCount()], ['board', 'Ward Board', 0]], road: [['road', 'Incoming', 0], ['board', 'Ward Board', 0]],
       super: [['plan', 'Floor Plan', upNext().length], ['desk', 'Front Desk', deskCount()], ['reqs', 'Requests', openReqCount()], ['board', 'Board', 0]] };
     const nav = NAV[S.role];
-    return `${codeBar()}${sndStrip()}<div class="phone-ui"><div class="ph-screen">${tcBars()}${S.role === 'room' && t.s === 'myroom' ? mine().filter((x) => x.phase === 'assigned').map((x) => `<div class="gotit sticky" style="--u:${U(x.urgency).colour}"><span class="lab">${x.inRoom ? 'Waiting in your room' : 'New patient'}</span><b>${esc(x.name)}${x.age ? ', ' + x.age : ''}</b>${upill(x.urgency)}<span>${esc(x.room)} · ${esc(x.symptoms.join(', ') || 'no symptoms given')}</span><button type="button" class="btn big" data-gotit="${x.id}">Accept patient <small class="gi-t">${countdown(x.assignedAt, 60)}</small></button></div>`).join('') : ''}${S.ph.length === 1 && !(S.role === 'room' && mine().some((x) => x.phase === 'assigned')) ? `<div class="ph-role">${roleCard('small', '<button type="button" class="rc-change" data-a="changerole">Change role</button>')}</div>` : ''}${h || phHead('Not here any more', 'That patient has moved on.')}</div><nav class="ph-nav" style="grid-template-columns:repeat(${nav.length}, 1fr)">${nav.map(([k, l, n]) => `<button type="button" class="${S.ph[0].s === k ? 'on' : ''}" data-proot="${k}">${l}${n ? ` <i>${n}</i>` : ''}</button>`).join('')}</nav></div>${S.fp ? fpView() : ''}${tcSheet()}${svAlert()}${tcAlert()}`;
+    return `${codeBar()}${sndStrip()}<div class="phone-ui"><div class="ph-screen">${tcBars()}${S.role === 'room' && t.s === 'myroom' ? mine().filter((x) => x.phase === 'assigned').map((x) => `<div class="gotit sticky" style="--u:${U(x.urgency).colour}"><span class="lab">${x.inRoom ? 'Waiting in your room' : 'New patient'}</span><b>${esc(x.name)}${x.age ? ', ' + x.age : ''}</b>${upill(x.urgency)}<span>${esc(x.room)} · ${esc(x.symptoms.join(', ') || 'no symptoms given')}</span><button type="button" class="btn big" data-gotit="${x.id}">Accept patient <small class="gi-t">${countdown(x.assignedAt, 60)}</small></button></div>`).join('') : ''}${S.ph.length === 1 && !(S.role === 'room' && mine().some((x) => x.phase === 'assigned')) ? `<div class="ph-role">${roleCard('small', '<button type="button" class="rc-change" data-a="changerole">Change role</button>')}</div>${pushOffer()}` : ''}${h || phHead('Not here any more', 'That patient has moved on.')}</div><nav class="ph-nav" style="grid-template-columns:repeat(${nav.length}, 1fr)">${nav.map(([k, l, n]) => `<button type="button" class="${S.ph[0].s === k ? 'on' : ''}" data-proot="${k}">${l}${n ? ` <i>${n}</i>` : ''}</button>`).join('')}</nav></div>${S.fp ? fpView() : ''}${tcSheet()}${svAlert()}${tcAlert()}`;
   }
 
   // ---------- TRAUMA CALL (Alpha, 21 Nov 2026; Bravo's 0096 chart_call_*) ----------
@@ -2589,9 +2606,9 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     else if (ds.a === 'sndtest') { arm(); const was = A.on; A.on = true; tone('patient'); A.on = was; }
     else if (ds.a === 'sndunlock') { arm(); S.sndStripGone = true; setTimeout(() => { if (audioOk()) { tone('arrival'); toast('Alarm sounds are on.'); } }, 150); }
     else if (ds.a === 'sndtestcode') { arm(); const was = A.on; A.on = true; tone('code'); A.on = was; }
-    else if (ds.a === 'desktoggle') { if (A.desk) { A.desk = false; saveA(); } else { askDesk(); return; } }
+    else if (ds.a === 'desktoggle') { if (notifOn()) { A.desk = false; saveA(); PUSH.off && PUSH.off().catch((er) => { console.error('CBH notifications:', er); toast('Notifications couldn\u2019t be turned off. Try again.'); }); } else { askDesk(); return; } }
     else if (ds.a === 'deskyes') { askDesk(); return; }
-    else if (ds.a === 'deskno') { A.asked = true; saveA(); }
+    else if (ds.a === 'deskno') { A.asked = A.pushAsked = true; saveA(); }
     else if (ds.a === 'sessmenu') S.sessMenu = !S.sessMenu;
     else if (ds.a === 'pplx') S.peopleOpen = !pplOpen();
     else if (ds.discharge) { const id = +ds.discharge; Object.assign(S, { outcome: null, lv: {}, forceAsk: false }); if (isPhone()) go('p-leave', { id }); else { if (S.open !== id) openP(id); S.tab = 'leave'; } }

@@ -15,9 +15,9 @@ REF = 'ycrwcwfknqikezynzgyv'
 TOKEN = (Path.home() / '.supabase' / 'token.txt').read_text().strip()
 # login-code and roblox-lookup are called by people who aren't logged in (login-code checks its own secret,
 # roblox-lookup rate-limits per IP and returns only public Roblox fields), so Supabase must not require
-# a signed-in caller. Every other function (roblox-user, roblox-headshots, ...) needs a login: Supabase checks the
+# a signed-in caller. push-send is called by the database and only sends a message it can claim once by its random id. Every other function (roblox-user, roblox-headshots, ...) needs a login: Supabase checks the
 # token first, and the function checks it again itself.
-OPEN = {'login-code', 'roblox-lookup'}   # roblox-lookup: the patient check-in's "Is this you?" (no login; limited per IP inside)
+OPEN = {'login-code', 'roblox-lookup', 'push-send'}   # roblox-lookup: the patient check-in's "Is this you?" (no login; limited per IP inside)
 
 
 def deploy(slug):

@@ -1913,6 +1913,8 @@ $('copy-cmd').addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && codeLogin) pollCodeLogin(); });
 
 $('logout').addEventListener('click', async () => {
+  // this device stops getting their notifications (a few seconds at most: never in the way of logging out)
+  if (window.CBHPush) await Promise.race([CBHPush.off().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   await sb.auth.signOut();
   onSession(null);
 });

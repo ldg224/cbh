@@ -9,4 +9,6 @@ window.CBH_CONFIG = {
   // Online check-in and the patient pages follow the DATABASE launch switch (chart_public_status hospital.launched),
   // so an owner's Launch turns them on with no release. This is only an emergency kill: false forces "Launching soon".
   patientCheckinLive: true,
+  // Phone notifications: the public half of the key (the private half is the push-send function's secret).
+  pushKey: "BJjK0LXXy_SiUTq3ULzXLljfMNv-yVoAAFswnPhHRBA4cLJAQHcpa1Joi39fRxEZHcvLX3b2kYhBeFLTui3e11Y",
 };

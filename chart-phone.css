@@ -213,3 +213,6 @@ body.phone .chx .phone-ui > .ph-screen { min-height: 0; overflow-x: hidden; over
 body.phone .chx .phone-ui > .ph-screen > * { flex-shrink: 0; flex-basis: auto; }
 body.phone .chx .phone-ui > .ph-nav { position: relative; flex: none; z-index: 6; }
 .chx .pane-sec, .chx .drawer { overscroll-behavior: contain; }
+/* the notifications offer, under the role card on every phone screen */
+body.phone .chx .phone-ui .desk-offer { justify-content: space-between; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--teal-wash); border: 1px solid #bfeee9; }
+body.phone .chx .phone-ui .desk-offer > span:first-child { flex: 1 1 190px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--text); }
