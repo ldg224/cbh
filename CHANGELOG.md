@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.61.1 (2026-12-15)
+
+**Fixed:**
+- **The Chart no longer goes blank during a Code Blue.** An open Code Blue stopped the Supervisor's Chart from drawing (a white page, or "The Chart didn't load"). An older bug, not from 0.61.0. A patient's chart also opens properly after their Code Blue is cleared.
+
+Database change: no.
+
 ## 0.61.0 (2026-12-15)
 
 **New:**

@@ -409,10 +409,11 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     S.queueIds = s.queue || [];
     S.incoming = (s.incoming || []).map((id) => { const p = byId(id); return p ? { id, name: p.name, urgency: p.urgency || 4, what: '', at: p.queuedAt || p.arrived, eta: null, by: S.role === 'road' ? 'me' : 'x', done: false } : null; }).filter(Boolean);
     // requests (or, for roles that don't get the list, the per-case tags)
-    if (s.requests) S.reqs = s.requests.map((r) => ({ id: r.id, type: r.kind, mode: r.surgery_mode === 'take_to_surgery' ? 'take' : r.surgery_mode ? 'down' : undefined, pid: r.case_id,
+    // a Code Blue is also a request row of kind 'code': it's drawn from s.codes, never as a request (it blanked the Chart, 15 Dec 2026)
+    if (s.requests) S.reqs = s.requests.filter((r) => REQ[r.kind]).map((r) => ({ id: r.id, type: r.kind, mode: r.surgery_mode === 'take_to_surgery' ? 'take' : r.surgery_mode ? 'down' : undefined, pid: r.case_id,
       by: person(r.asked_by, r.asked_by_name), at: r.asked_at, note: r.note || '', acceptedBy: r.accepted_by ? person(r.accepted_by, r.accepted_by_name) : null, acceptedAt: r.accepted_at,
       hereAt: r.here_at, sentTo: r.sent_to ? person(r.sent_to) : null, auto: !!r.auto, chase: r.chased || 0, red: !!r.red, reopened: r.reopened || 0 }));
-    else S.reqs = (s.cases || []).flatMap((c) => Object.entries(c.tags || {}).filter(([, t]) => t && t !== 'done').map(([k, t]) => ({ id: `t${c.id}${k}`, type: k, pid: c.id, at: c.queued_at, acceptedBy: t === 'accepted' || t === 'here' ? 'tag' : null, acceptedAt: c.queued_at, hereAt: t === 'here' ? c.queued_at : null })));
+    else S.reqs = (s.cases || []).flatMap((c) => Object.entries(c.tags || {}).filter(([k, t]) => REQ[k] && t && t !== 'done').map(([k, t]) => ({ id: `t${c.id}${k}`, type: k, pid: c.id, at: c.queued_at, acceptedBy: t === 'accepted' || t === 'here' ? 'tag' : null, acceptedAt: c.queued_at, hereAt: t === 'here' ? c.queued_at : null })));
     S.codes = (s.codes || []).map((c) => ({ pid: c.case_id, by: c.by_name, at: c.at }));
     syncDesk(); tcIngest(s); svIngest(s);
   }
@@ -429,7 +430,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
         orders: E.filter((e) => e.kind === 'order').map((e) => ({ id: e.id, what: d(e).text, who: d(e).who || 'Anyone', by: by(e), at: e.at, done: e.done_at || d(e).done_at || null, doneBy: e.done_by_name || d(e).done_by_name, result: e.result || d(e).result || null })),
         diagnosis: (E.filter((e) => e.kind === 'diagnosis').pop() || { data: {} }).data.text || c.diagnosis || null,
         notes: (E.filter((e) => e.kind === 'note').pop() || { data: {} }).data.text || '',
-        consults: (r.requests || []).filter((q) => q.done_at && q.kind !== 'imaging').map((q) => ({ by: String(q.accepted_by) === String(ME_ID) ? 'me' : q.accepted_by_name, type: q.kind, at: q.done_at, text: q.done_note || '' })),
+        consults: (r.requests || []).filter((q) => q.done_at && q.kind !== 'imaging' && REQ[q.kind]).map((q) => ({ by: String(q.accepted_by) === String(ME_ID) ? 'me' : q.accepted_by_name, type: q.kind, at: q.done_at, text: q.done_note || '' })),
         colourLog: (r.history || []).filter((h) => h.action === 'colour' || h.action === 'confirm_colour').map((h) => ({ from: (h.detail || {}).from, to: (h.detail || {}).to ?? c.esi, by: h.actor_name, at: h.at, confirm: h.action === 'confirm_colour' })),
         log: (r.history || []).map((h) => ({ at: h.at, t: histWords(h) })),
         arrived: c.opened_at || c.queued_at } };
@@ -2819,7 +2820,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
   openAccess();
   LIVE.chart = (body) => {
     document.body.classList.add('in-chart'); setPageTitle('stethoscope', 'CBH Chart', 'staff');
-    body.replaceChildren(app); render(); poll(true);
+    body.replaceChildren(app); try { render(); } catch (e) { console.error('CBH Chart:', e); } poll(true);   // a drawing error: poll shows the message
   };
   window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#chart')) { document.body.classList.remove('in-chart'); if (S.fp) fpClose(); } setTimeout(globalAlert, 0); });
   // ---------- on any other CBH page (the user, 21 Nov 2026: "orders are important") ----------
