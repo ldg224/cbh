@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.63.0 (2026-12-16)
+
+**New:**
+- **Announcements** (Administration > Announcements). Write a post, see exactly how it will look in Discord, and the bot posts it in the channel you pick. Start blank or from a template (Update, Event, Recruitment, Rule Change), add sections, link buttons, a colour, a banner and a ping, and save drafts. Posts already in Discord can be changed or deleted from the website.
+- **Banner Builder** (Administration > Banner Builder). Type a title and get the CareBeyond banner with your words on it. Download it, or put it straight into an announcement.
+- Owners have both. The role editor can give them to other roles with the new Announcements permission.
+
+Database change: yes (0119: `announcements`, `announce_channels`, `announce_list`, `announce_save`, `announce_delete`, the `hosp.announce` permission and the public `announcements` image bucket). The bot needs its new files and a restart before it can post.
+
 ## 0.62.0 (2026-12-15)
 
 **New:**

@@ -1,0 +1,17 @@
+/* Banner Builder (banner.js) */
+.card.bn { display: grid; gap: 18px; max-width: 900px; padding: 18px 20px; }
+.bn-art { display: block; width: 100%; height: auto; aspect-ratio: 1640 / 664; border-radius: 8px; background: #2868b4; }
+.bn-form { display: grid; gap: 14px; }
+.bn-act { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.bn-act button { padding: 10px 18px; }
+.bn-act .ghost { color: var(--text); }
+.bn-act button:disabled { opacity: .5; cursor: default; }
+.bn-msg { flex: 1 1 200px; margin: 0; font-size: 13.5px; color: var(--muted); }
+.bn-msg.bad { color: var(--error); font-weight: 600; }
+@media (max-width: 560px) {
+  .card.bn { padding: 14px; }
+  .bn-form .f textarea { font-size: 16px; }
+  .bn-act button { flex: 1 1 auto; }
+  .bn-msg { flex-basis: 100%; }
+  .bn-msg:empty { display: none; }
+}

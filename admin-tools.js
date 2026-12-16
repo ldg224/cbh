@@ -13,6 +13,8 @@ const ADMIN_TOOLS = [
   { id: 'logs',     label: 'Discord Logs',    icon: 'history',     layout: 'logs',     old: ['#admin/logs'],     can: () => hp('hosp.logs') },
   { id: 'tickets',  label: 'Tickets',         icon: 'inbox',       layout: 'tickets',  old: ['#admin/tickets'],  can: adminTicketLead },
   { id: 'staff',    label: 'Staff Directory', icon: 'people',      layout: 'people',   old: [],                  can: () => !!access.exec || (window.myRanks || []).some((r) => r.department === ADMIN_DEPT) },
+  { id: 'announce', label: 'Announcements',   icon: 'megaphone',   layout: 'announce', old: ['#exec/announce'],  can: () => hp('hosp.announce') },
+  { id: 'banner',   label: 'Banner Builder',  icon: 'picture',     layout: 'banner',   old: [],                  can: () => hp('hosp.announce') },
   { id: 'activity', label: 'Activity',        icon: 'bar-chart',   layout: 'reports',  old: ['#exec/reports'],   can: () => !!access.exec, owner: true },
   { id: 'settings', label: 'Bot Settings',    icon: 'settings',    layout: 'settings', old: ['#exec/settings'],  can: () => !!access.exec, owner: true },
   { id: 'roles',    label: 'Roles',           icon: 'star',        layout: 'roles',    old: ['#exec/roles'],     can: () => !!access.exec, owner: true },

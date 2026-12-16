@@ -100,6 +100,11 @@
         "commonName": "megaphone",
         "use": "Announcements"
       },
+      "picture": {
+        "id": "2808",
+        "commonName": "picture",
+        "use": "Banner Builder"
+      },
       "settings": {
         "id": "2969",
         "commonName": "settings",
