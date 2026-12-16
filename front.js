@@ -2,14 +2,17 @@
 // this file only wires the buttons. Loaded after app.js (uses robloxJoinUrl and the login buttons app.js wires up).
 (() => {
   const $ = (id) => document.getElementById(id);
-  // The join code is one constant in config.js (publicJoinCode). No code set: hide the server card.
-  const code = String(window.CBH_CONFIG?.publicJoinCode || '').trim();
+  // The join code: config.js (publicJoinCode) first, then the live one from the database (chart_public_status below), so
+  // changing it in Settings changes it here too. No code at all: hide the server card.
   const card = $('fp-join'), game = $('fp-join-game'), slot = $('fp-code');
-  if (!code) { if (card) card.hidden = true; }
-  else {
+  const showCode = (raw) => {
+    const code = String(raw || '').trim();
+    if (card) card.hidden = !code;
+    if (!code) return;
     if (slot) slot.textContent = code;
     if (game && typeof robloxJoinUrl === 'function') game.href = robloxJoinUrl(code);
-  }
+  };
+  showCode(window.CBH_CONFIG?.publicJoinCode);
   // "Check in online" is launching soon: the big button opens a short note (Discord to hear first, walk in meanwhile).
   const ci = $('fp-checkin'), note = $('fp-soon-note');
   // Launched? The DATABASE switch decides (chart_public_status → hospital.launched, anon-safe), so an owner's Launch
@@ -19,6 +22,7 @@
   if (window.CBH_CONFIG?.patientCheckinLive !== false && typeof sb !== 'undefined') {
     sb.rpc('chart_public_status').then(({ data }) => {
       const h = data && (data.hospital || data);
+      if (h && h.join_code) showCode(h.join_code);
       if (h && h.launched) { launched = true; document.querySelectorAll('#signed-out .fp-soon').forEach((b) => b.remove()); if (note) note.hidden = true; }
     }, () => { /* not deployed yet: stay "Launching soon" */ });
   }

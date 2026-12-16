@@ -110,7 +110,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     ];
     return { URGENCY, VITALS, OUTCOMES, ROOMS, BEDS, roomOfBed, isPed, WAITING_ROOM, LIMIT, COLOUR_QUESTIONS, CARE_DEPTS, ROOM_DEPT, BED_OWNER, STAFF, patients, ARRIVALS, nextSession: 'Fri 20 Nov · 7:00 pm',
       // The permanent server invite and the Maple Hospital custom server (live site: settings.join_code, ROBLOX_PLACE in app.js).
-      DISCORD: 'https://discord.gg/xxqTP4shRA', JOIN_CODE: '4920-4087', ROBLOX_PLACE: 8704997000 };
+      DISCORD: 'https://discord.gg/xxqTP4shRA', JOIN_CODE: (window.CBH_CONFIG && window.CBH_CONFIG.publicJoinCode) || '', ROBLOX_PLACE: 8704997000 };
   })();
 
   const D = FX, $ = (s, r = document) => r.querySelector(s);

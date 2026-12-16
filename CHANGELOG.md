@@ -3,6 +3,14 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.66.1 (2026-12-17)
+
+**Fixed:**
+- The front page showed an old Maple Hospital join code. It now shows the current one, and follows it by itself whenever the code is changed in Settings.
+- The Chart and the patient visit page no longer fall back to the old code.
+
+Database change: no. The bot has no changes apart from its version number.
+
 ## 0.66.0 (2026-12-16)
 
 **New:**
