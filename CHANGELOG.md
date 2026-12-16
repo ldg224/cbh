@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.64.1 (2026-12-16)
+
+**Changed:**
+- **Paramedicine, Lab and Pharmacy ranks have years:** Y1 Junior Paramedic, Y2 Paramedic; Y1 Lab Trainee, Y2 Lab Technician; Y1 Pharmacy Trainee, Y2 Pharmacist. Each Director is Y3. What each rank can do is the same.
+
+Database change: no. The bot needs its new files and a restart.
+
 ## 0.64.0 (2026-12-16)
 
 **New:**
