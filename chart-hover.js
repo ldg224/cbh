@@ -12,9 +12,9 @@
   const REASONS = { help: 'Help with patient', complaint: 'Patient complaint', check_staff: 'Check on staff',
     second_opinion: 'Second opinion', medical: 'Medical request' };
   const KIND = { exec: 'Executive', director: 'Director', admin: 'Administration' };
-  const ROLE_ON = ['room', 'oncall', 'road', 'reception', 'super'];   // a Chart role (not off or on a break)
+  const ROLE_ON = ['room', 'oncall', 'road', 'orders', 'reception', 'super'];   // a Chart role (not off or on a break)
   const DEPT = { Nursing: '#FF3D7E', Paramedicine: '#FF5533', Administration: '#5C72FF', 'Community Engagement': '#FFAA00',
-    Medical: '#3A82D0', Surgical: '#16A34A' };
+    Medical: '#3A82D0', Surgical: '#16A34A', Lab: '#9AA21F', Pharmacy: '#B87345' };
   const h = (s) => (typeof esc === 'function' ? esc(s == null ? '' : String(s))
     : String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`));
   const nameOf = (s) => (typeof cleanName === 'function' ? cleanName(s || '') : s || '') || 'Someone';

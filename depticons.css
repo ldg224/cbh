@@ -29,6 +29,8 @@
 .chx .rc-rec::after { background: #0b1e4a; }
 .chx .rc-care { --ri: url('assets/icons/heart-pulse.png'); background: linear-gradient(135deg, #ff7aa6, #FF3D7E 55%, #d42a66); box-shadow: 0 6px 16px rgba(255, 61, 126, .3); }
 .chx .rc-sup { --ri: url('assets/icons/manager.png'); background: linear-gradient(135deg, #2ED3C6, #3A82D0); box-shadow: 0 6px 16px rgba(58, 130, 208, .3); }
+.chx .rc-ord { --ri: var(--ic-lab); background: linear-gradient(135deg, #c3cb4a, #9AA21F 55%, #6f7514); box-shadow: 0 6px 16px rgba(154, 162, 31, .3); }
+.chx .rc-ord.ph { --ri: var(--ic-pharmacy); background: linear-gradient(135deg, #d89a6f, #B87345 55%, #8c5227); box-shadow: 0 6px 16px rgba(184, 115, 69, .3); }
 .chx .rc[disabled] .rc-ic { filter: grayscale(1); opacity: .6; }
 /* Room / On call / Road inside Patient Care: a small icon before each title */
 .chx .pc-opt > b { display: inline-flex; align-items: center; gap: 8px; }
@@ -40,6 +42,7 @@
 .chx .rc-depts .btn { display: inline-flex; align-items: center; gap: 8px; }
 .chx .rc-depts .btn::before { content: ""; width: 20px; height: 20px; flex: none; background: color-mix(in srgb, var(--dc) 75%, #0b1e4a); -webkit-mask: var(--bi) center / contain no-repeat; mask: var(--bi) center / contain no-repeat; }
 .chx [data-rdept="Nursing"] { --bi: var(--ic-nursing); } .chx [data-rdept="Medical"] { --bi: var(--ic-medical); }
+.chx [data-rdept="Lab"] { --bi: var(--ic-lab); } .chx [data-rdept="Pharmacy"] { --bi: var(--ic-pharmacy); }
 .chx [data-rdept="Surgical"] { --bi: var(--ic-surgical); } .chx [data-rdept="Paramedicine"] { --bi: var(--ic-paramedicine); }
 
 /* ---- Chart role card + rail chip: the role's icon (needs data-role / data-dept on them, chart.js) ---- */
@@ -56,6 +59,7 @@
 .chx [data-role="road"] { --rci: var(--ic-paramedicine); }
 .chx [data-role="room"], .chx [data-role="oncall"], .chx [data-role="on_call"] { --rci: url('assets/icons/heart-pulse.png'); }
 .chx [data-dept="Nursing"] { --rci: var(--ic-nursing); } .chx [data-dept="Medical"] { --rci: var(--ic-medical); }
+.chx [data-dept="Lab"] { --rci: var(--ic-lab); } .chx [data-dept="Pharmacy"] { --rci: var(--ic-pharmacy); }
 .chx [data-dept="Surgical"] { --rci: var(--ic-surgical); } .chx [data-dept="Paramedicine"] { --rci: var(--ic-paramedicine); }
 .chx [data-role="reception"][data-dept], .chx [data-role="super"][data-dept] { }   /* role wins for non-department roles (set below) */
 .chx [data-role="reception"][data-dept] { --rci: url('assets/icons/front-desk.png'); } .chx [data-role="super"][data-dept] { --rci: url('assets/icons/manager.png'); }

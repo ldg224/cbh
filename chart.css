@@ -558,6 +558,14 @@ body.dragging-p, body.dragging-p * { cursor: grabbing !important; user-select: n
 .chx .rq-block { display: grid; gap: 6px; }
 .chx .rq-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: var(--soft); font-size: 13px; }
 .chx .rq-row .row-btns { margin-left: auto; }
+/* Lab and Pharmacy orders (0123) */
+.chx div.rq-main { cursor: default; }
+.chx .rq-ord, .chx .rq-menu, .chx .rq-ord .fbox, .chx .rq-menu .fbox { grid-template-columns: minmax(0, 1fr); }
+.chx .rq-ord .row-btns, .chx .rq-row .row-btns, .chx .olist .row-btns { align-items: center; }
+.chx .rq-ord .row-btns .btn, .chx .rq-row .row-btns .btn, .chx .olist .row-btns .btn { margin: 0; }
+.chx .rq-card .row-btns:empty { display: none; }
+.chx .ord-none { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff4e5; font-size: 13px; }
+.chx .olist .row-btns { flex: none; }
 .chx .rq-row.amber { background: #fff4e5; }
 .chx .rq-row.stuck, .chx .rq-row.late { background: #fdecea; }
 .chx .rq-row.code { background: #fde8e6; color: #9f1d13; }

@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.66.0 (2026-12-16)
+
+**New:**
+- **Orders on the Chart.** Request now has Orders: send one to the Lab or the Pharmacy for a patient, as many as you need. The person who ordered gets a message and a sound when the result is back or the medicine is ready, and it stays in the patient's record.
+- **Lab and Pharmacy on the Chart.** They pick their own role, accept orders, then send the result or mark it ready. They aren't given patients, beds or trauma calls.
+- If nobody from the Lab or Pharmacy is on the Chart, it says so, and the ward can mark the order done.
+
+Database change: yes (0123). The bot has no changes apart from its version number.
+
 ## 0.65.0 (2026-12-16)
 
 **New:**

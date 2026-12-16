@@ -118,7 +118,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const staff = (id) => D.STAFF.find((x) => x.id === id);
   const nm = (sid) => (staff(sid) || {}).name || (sid === 'tag' ? 'Someone' : String(sid || 'Someone'));
   const first = (id) => { const x = staff(id); if (!x) return id === 'desk' ? 'Front desk' : id === 'tag' ? 'Someone' : String(id || ''); if (x.you) return 'You'; return x.name.startsWith('Dr.') ? x.name.split(' ').slice(0, 2).join(' ') : x.name.split(' ')[0]; };
-  const title = (id) => { const x = staff(id); if (!x) return ''; return x.doctor ? first(id) : `${x.dept === 'Paramedicine' ? 'Paramedic' : 'Nurse'} ${x.you ? 'Turtle' : first(id)}`; };
+  const title = (id) => { const x = staff(id); if (!x) return ''; return x.doctor || isOrdDept(x.dept) ? first(id) : `${x.dept === 'Paramedicine' ? 'Paramedic' : 'Nurse'} ${x.you ? 'Turtle' : first(id)}`; };
   const mins = (d) => Math.max(0, Math.round((Date.now() - new Date(d)) / 60000));
   const ago = (d) => { const m = mins(d); return m < 1 ? 'just now' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const clock = (d) => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -182,11 +182,13 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const freeRooms = () => D.BEDS.filter((b) => !roomsInUse()[b]);   // free beds
   const isChild = (p) => !!p.child || (p.age != null && p.age < 18);
   // ----- roles, rooms and beds (OPERATIONS.md §1 and §3) -----
-  const ROLE_NAME = { reception: 'Reception', room: 'Room', oncall: 'On call', road: 'Road', super: 'Supervisor', off: 'Off the Chart', break: 'On a break' };
+  const ROLE_NAME = { reception: 'Reception', room: 'Room', oncall: 'On call', road: 'Road', orders: 'Lab and Pharmacy', super: 'Supervisor', off: 'Off the Chart', break: 'On a break' };
   const roleOf = (sid) => (sid === 'me' ? S.role : S.staffRole[sid]);
   const superOn = () => S.role === 'super' || S.superOther;
   const syncDesk = () => { const o = D.STAFF.find((x) => !x.you && S.staffRole[x.id] === 'reception'); S.deskBy = S.role === 'reception' ? 'me' : o ? o.id : null; };
-  const deptColour = (d) => (D.CARE_DEPTS.find((x) => x[0] === d) || [0, '#9aa9c4'])[1];
+  // The Lab and the Pharmacy take Orders from the ward (0123): one Chart role, 'orders'; their department says which list is theirs.
+  const ORDER_DEPTS = [['Lab', '#9AA21F'], ['Pharmacy', '#B87345']], isOrd = (r) => r.type === 'lab' || r.type === 'pharmacy', isOrdDept = (d) => d === 'Lab' || d === 'Pharmacy';
+  const deptColour = (d) => ([...D.CARE_DEPTS, ...ORDER_DEPTS].find((x) => x[0] === d) || [0, '#9aa9c4'])[1];
   const roomIdOf = (bed) => (D.roomOfBed(bed) || {}).id;
   const roomDeptOf = (bed) => S.roomDept[roomIdOf(bed)];
   const kidsOnly = (bed) => !!(S.roomCfg[roomIdOf(bed)] || {}).kids;
@@ -266,8 +268,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const RECS = {}, BED_LABEL = {}, BED_ID = {}, BED_ROOM = {};
   const sidOf = (id) => (!id ? null : String(id) === String(ME_ID) ? 'me' : String(id));
   const idOf = (sid) => (sid === 'me' ? ME_ID : sid);
-  const ROLE_IN = { reception: 'reception', room: 'room', on_call: 'oncall', road: 'road', supervisor: 'super' };
-  const ROLE_OUT = { reception: 'reception', room: 'room', oncall: 'on_call', road: 'road', super: 'supervisor' };
+  const ROLE_IN = { reception: 'reception', room: 'room', on_call: 'oncall', road: 'road', orders: 'orders', supervisor: 'super' };
+  const ROLE_OUT = { reception: 'reception', room: 'room', oncall: 'on_call', road: 'road', orders: 'orders', super: 'supervisor' };
   const OUT_IN = { home: 'home', follow_up: 'follow', admitted: 'admit', transferred: 'transferred', left_before_seen: 'lbbs', left_during_care: 'left', died: 'died', session_ended: 'ended' };
   const SAID = { a_little: 'A little', quite_bad: 'Quite bad', very_bad: 'Very bad' };
   const bedId = (label) => BED_ID[label] || label;
@@ -397,7 +399,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     if (S.role && S.role !== wasRole) { S.sec = SECTIONS[S.role][0][0]; S.ph = [{ s: S.sec }]; S.deskTab = S.role === 'reception' ? 'checkin' : 'queue'; }
     S.ready = !!me.ready; S.readyAt = me.ready_since || null; S.readyExp = me.ready_expires_at || null;
     S.myDepts = me.departments || []; S.canPick = me.can_pick || []; S.canSuper = !!me.can_supervise; S.offer = me.offer || null;
-    (me.notices || []).forEach((n) => { if (!(S.seenNotices || (S.seenNotices = new Set())).has(n.id)) { S.seenNotices.add(n.id); toast(esc(n.text), 6000); } });
+    (me.notices || []).forEach((n) => { if (!(S.seenNotices || (S.seenNotices = new Set())).has(n.id)) { S.seenNotices.add(n.id); toast(esc(n.text), 6000);
+      if (/^(Lab result|Ready from the Pharmacy) for /.test(n.text)) alertMe('req', n.text.startsWith('Lab') ? 'Lab result' : 'Pharmacy order ready', n.text); } });
     S.launched = ops.launched !== false;
     S.session = ops.session === 'live'; S.autoMode = !!ops.auto_mode; S.superOther = !ops.auto_mode && S.role !== 'super';
     S.recOpen = ops.reception_open !== false; S.npcOk = !!ops.npc_in_session; S.online = (ops.online_mode || 'open') === 'open';
@@ -412,7 +415,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     // a Code Blue is also a request row of kind 'code': it's drawn from s.codes, never as a request (it blanked the Chart, 15 Dec 2026)
     if (s.requests) S.reqs = s.requests.filter((r) => REQ[r.kind]).map((r) => ({ id: r.id, type: r.kind, mode: r.surgery_mode === 'take_to_surgery' ? 'take' : r.surgery_mode ? 'down' : undefined, pid: r.case_id,
       by: person(r.asked_by, r.asked_by_name), at: r.asked_at, note: r.note || '', acceptedBy: r.accepted_by ? person(r.accepted_by, r.accepted_by_name) : null, acceptedAt: r.accepted_at,
-      hereAt: r.here_at, sentTo: r.sent_to ? person(r.sent_to) : null, auto: !!r.auto, chase: r.chased || 0, red: !!r.red, reopened: r.reopened || 0 }));
+      hereAt: r.here_at, sentTo: r.sent_to ? person(r.sent_to) : null, auto: !!r.auto, chase: r.chased || 0, red: !!r.red, reopened: r.reopened || 0, entry: r.entry_id || null }));
     else S.reqs = (s.cases || []).flatMap((c) => Object.entries(c.tags || {}).filter(([k, t]) => REQ[k] && t && t !== 'done').map(([k, t]) => ({ id: `t${c.id}${k}`, type: k, pid: c.id, at: c.queued_at, acceptedBy: t === 'accepted' || t === 'here' ? 'tag' : null, acceptedAt: c.queued_at, hereAt: t === 'here' ? c.queued_at : null })));
     S.codes = (s.codes || []).map((c) => ({ pid: c.case_id, by: c.by_name, at: c.at }));
     syncDesk(); tcIngest(s); svIngest(s);
@@ -430,7 +433,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
         orders: E.filter((e) => e.kind === 'order').map((e) => ({ id: e.id, what: d(e).text, who: d(e).who || 'Anyone', by: by(e), at: e.at, done: e.done_at || d(e).done_at || null, doneBy: e.done_by_name || d(e).done_by_name, result: e.result || d(e).result || null })),
         diagnosis: (E.filter((e) => e.kind === 'diagnosis').pop() || { data: {} }).data.text || c.diagnosis || null,
         notes: (E.filter((e) => e.kind === 'note').pop() || { data: {} }).data.text || '',
-        consults: (r.requests || []).filter((q) => q.done_at && q.kind !== 'imaging' && REQ[q.kind]).map((q) => ({ by: String(q.accepted_by) === String(ME_ID) ? 'me' : q.accepted_by_name, type: q.kind, at: q.done_at, text: q.done_note || '' })),
+        consults: (r.requests || []).filter((q) => q.done_at && !['imaging', 'lab', 'pharmacy'].includes(q.kind) && REQ[q.kind]).map((q) => ({ by: String(q.accepted_by) === String(ME_ID) ? 'me' : q.accepted_by_name, type: q.kind, at: q.done_at, text: q.done_note || '' })),
         colourLog: (r.history || []).filter((h) => h.action === 'colour' || h.action === 'confirm_colour').map((h) => ({ from: (h.detail || {}).from, to: (h.detail || {}).to ?? c.esi, by: h.actor_name, at: h.at, confirm: h.action === 'confirm_colour' })),
         log: (r.history || []).map((h) => ({ at: h.at, t: histWords(h) })),
         arrived: c.opened_at || c.queued_at } };
@@ -514,12 +517,13 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
 
   // ---------- requests (OPERATIONS.md §4) ----------
   const REQ = { doctor: ['Doctor', 'A doctor comes to the room to review'], surgery: ['Surgery', 'A surgeon comes down, or takes them to surgery'],
-    imaging: ['Imaging', 'You take them to Radiology yourself. The bed stays yours and shows Off the ward'], help: ['Assistance', 'Another pair of hands'] };
+    imaging: ['Imaging', 'You take them to Radiology yourself. The bed stays yours and shows Off the ward'], help: ['Assistance', 'Another pair of hands'], lab: ['Lab'], pharmacy: ['Pharmacy'] };
   // The server decides; this only hides buttons that would certainly be refused.
   const canAccept = (r, sid = 'me') => { const role = roleOf(sid), dept = staffDept(sid);
     if (r.type === 'help') return role === 'room' || role === 'oncall';
     if (r.type === 'doctor') return (role === 'oncall' && dept === 'Medical') || role === 'super';
     if (r.type === 'surgery') return role === 'oncall' && dept === 'Surgical';
+    if (isOrd(r)) return role === 'orders' && dept === REQ[r.type][0];
     return false; };
   // grey, then amber at 3 min (straight away for a Red patient), then "stuck" at 8 min. Accepted: amber at 5 min, late at 10.
   const reqLevel = (r) => { const p = byId(r.pid);
@@ -537,12 +541,17 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
         type === 'imaging' ? `Take ${esc(p.name)} to Radiology. The bed stays yours.` : `Asked for ${esc(REQ[type][0].toLowerCase())}. Keep going with ${esc(p.name)} while you wait.`);
       if (type === 'imaging') call('chart_off_ward', { p_case: p.id, p_place: 'Radiology' });
     },
-    accept(r) { const p = byId(r.pid); return call('chart_request_accept', { p_id: r.id }, `Accepted: room ${esc(roomIdOf(p && p.room) || '?')}, ${esc(p ? p.name : '')}.`); },
+    // Lab and Pharmacy orders: several can be open at once
+    async order(p, team, what) {
+      S.reqMenu = false; S.rq = null; await touch(p);
+      return call('chart_order_send', { p_case: p.id, p_team: team, p_text: what }, `Ordered from the ${REQ[team][0]}: ${esc(what)}.`);
+    },
+    accept(r) { const p = byId(r.pid); return call('chart_request_accept', { p_id: r.id }, isOrd(r) ? `Accepted: ${esc(r.note)}, ${esc(p ? p.name : '')}.` : `Accepted: room ${esc(roomIdOf(p && p.room) || '?')}, ${esc(p ? p.name : '')}.`); },
     here(r) { call('chart_request_here', { p_id: r.id }, 'You’re at the bedside.'); },
     done(r, text) {
       if (r.type === 'imaging') { const p = byId(r.pid); call('chart_off_ward', { p_case: r.pid, p_place: null }).then(() => call('chart_request_cancel', { p_id: r.id, p_reason: 'Back on the ward' })); return; }
-      call('chart_request_done', { p_id: r.id, p_note: (text || '').trim() || null }, 'Consult finished.'); },
-    cancel(r, why) { call('chart_request_cancel', { p_id: r.id, p_reason: why || null }, 'Request cancelled.'); },
+      call('chart_request_done', { p_id: r.id, p_note: (text || '').trim() || null }, r.type === 'lab' ? 'Result sent.' : r.type === 'pharmacy' ? 'Marked ready. The ward has been told.' : 'Consult finished.'); },
+    cancel(r, why) { call('chart_request_cancel', { p_id: r.id, p_reason: why || null }, isOrd(r) ? 'Order cancelled.' : 'Request cancelled.'); },
     again(r) { call('chart_request_reopen', { p_id: r.id }, 'The request is open again for anyone to take.'); },
     transfer(r) { call('chart_transfer', { p_case: r.pid, p_to: idOf(r.acceptedBy), p_off_ward: 'Pre-Op' }, 'Transferred: take them to Pre-Op (2nd floor).'); },
     send(r, sid) { call('chart_request_send', { p_id: r.id, p_person: idOf(sid) }, `Sent to ${esc((staff(sid) || {}).name || '')}. It's still their choice to accept.`); },
@@ -551,7 +560,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
 
   function pickRole(r, dept) {
     call('chart_role_set', { p_role: ROLE_OUT[r] || null, p_department: dept || null },
-      { reception: 'You’re on Reception.', room: `You’re on Room · ${esc(dept || '')}.`, oncall: `You’re On call · ${esc(dept || '')}.`, road: 'You’re on Road.', super: 'You’re supervising from the floor plan.' }[r] || '',
+      { reception: 'You’re on Reception.', room: `You’re on Room · ${esc(dept || '')}.`, oncall: `You’re On call · ${esc(dept || '')}.`, road: 'You’re on Road.', orders: `You’re on ${esc(dept || '')} orders.`, super: 'You’re supervising from the floor plan.' }[r] || '',
       { hold_patients: (e) => { S.endShift = true; toast(esc(e.message)); }, })
       .then((res) => { if (!res) return;
         Object.assign(S, { open: null, face: null, roomPanel: null, endShift: false, reqMenu: false, pick: !!res.need_room });
@@ -740,16 +749,18 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const face = (sid, o = {}) => { if (!sid) return ''; const pic = avatarSrc(sid, 64);
     return `<span class="face${sid === 'me' ? ' me' : ''}${pic ? ' pic' : ''}${o.cls ? ' ' + o.cls : ''}" data-hsid="${esc(sid)}"${o.drag ? ` data-dragsid="${esc(sid)}" data-svface="${esc(o.room || '')}"` : ''} role="img" aria-label="${esc(nm(sid))}" style="--dc:${deptColour(staffDept(sid))}${pic ? `;background-image:url(&quot;${esc(pic)}&quot;)` : ''}">${pic ? '' : esc(initial(sid))}</span>`; };
   // Request tags: full words; short forms only on the compact floor-plan beds, with the full word on hover.
-  const RT = { doctor: 'Doctor', surgery: 'Surgery', imaging: 'Imaging', help: 'Assist' }, RTS = { doctor: 'Dr', surgery: 'Surg', imaging: 'Img', help: 'Assist' };
-  const flags = (p, short) => [...reqsFor(p).map((r) => { const ok = !!r.acceptedBy, lv = reqLevel(r);
-      return `<span class="rq-ic rt ${ok ? 'rt-ok' : 'rt-wait'}${lv === 'stuck' || lv === 'late' ? ' late' : ''}" title="${esc(REQ[r.type][0])}: ${r.type === 'imaging' ? 'off the ward at Radiology' : ok ? `${esc(nm(r.acceptedBy))} ${r.hereAt ? 'is here' : 'is on the way'}` : 'waiting for someone to take it'}">${(short ? RTS : RT)[r.type]}</span>`; }),
+  const RT = { doctor: 'Doctor', surgery: 'Surgery', imaging: 'Imaging', help: 'Assist', lab: 'Lab', pharmacy: 'Pharmacy' }, RTS = { doctor: 'Dr', surgery: 'Surg', imaging: 'Img', help: 'Assist', lab: 'Lab', pharmacy: 'Pharm' };
+  // one tag for each place orders are with, however many are open (the one still waiting wins)
+  const flagReqs = (p) => { const l = reqsFor(p); return l.filter((r) => !isOrd(r) || r === (l.find((x) => x.type === r.type && !x.acceptedBy) || l.find((x) => x.type === r.type))); };
+  const flags = (p, short) => [...flagReqs(p).map((r) => { const ok = !!r.acceptedBy, lv = reqLevel(r);
+      return `<span class="rq-ic rt ${ok ? 'rt-ok' : 'rt-wait'}${lv === 'stuck' || lv === 'late' ? ' late' : ''}" title="${esc(REQ[r.type][0])}: ${r.type === 'imaging' ? 'off the ward at Radiology' : ok ? `${esc(nm(r.acceptedBy))} ${isOrd(r) ? 'has it' : r.hereAt ? 'is here' : 'is on the way'}` : 'waiting for someone to take it'}">${(short ? RTS : RT)[r.type]}</span>`; }),
     codeFor(p) ? '<span class="rq-ic code">CODE</span>' : '', p.npc ? '<span class="rq-ic npc">NPC</span>' : ''].join('');
   const noShowBtn = (p) => (since(p.calledAt) >= SEC(300) ? `<button type="button" class="btn small warn" data-noshow="${p.id}">No show</button>` : `<span class="muted small">No show after ${countdown(p.calledAt, 300)}</span>`);
   const incomingStrip = () => { const l = S.incoming.filter((i) => !i.done); return l.length ? `<div class="inc-strip"><span>Incoming by ambulance</span>${l.map((i) => `<span class="q-chip inc ro" style="--u:${U(i.urgency).colour}"><b>${esc(i.name)}</b><small>${esc(U(i.urgency).name)} · ${since(i.at) >= SEC(i.eta * 60) ? 'arriving now' : 'ETA ' + countdown(i.at, i.eta * 60)}</small></span>`).join('')}</div>` : ''; };
   const bedStrip = () => `<div class="bed-strip" aria-label="Beds"><span>Beds</span>${D.BEDS.map((b) => { const q = roomsInUse()[b], o = ownerOf(b);
     return `<span class="bs${q ? ' used' : ''}${closedBed(b) ? ' closed' : ''}" style="${q ? `--u:${U(q.urgency).colour}` : ''}" title="${esc(b)}${o ? ' · ' + esc(nm(o)) : ' · nobody'}${q ? ' · ' + esc(q.name) : ' · free'}">${esc(b.replace(' Bed ', ''))}${o ? `<i>${esc(initial(o))}</i>` : ''}</span>`; }).join('')}</div>`;
   // ---------- THE NEXT-STEP BAR (Alpha's flow audit #1): exactly one primary, worked out from where the patient really is ----------
-  const myReq = (p) => S.reqs.find((r) => r.pid === p.id && isOpenReq(r) && r.type !== 'imaging' && (r.acceptedBy === 'me' || (!r.acceptedBy && S.role === 'oncall' && canAccept(r))));
+  const myReq = (p) => S.reqs.find((r) => r.pid === p.id && isOpenReq(r) && r.type !== 'imaging' && (r.acceptedBy === 'me' || (!r.acceptedBy && ['oncall', 'orders'].includes(S.role) && canAccept(r))));
   const youAre = (sid, verb) => (sid === 'me' ? `You're ${verb}` : `${first(sid)} is ${verb}`);
   // The minimum record before Discharge is the primary (audit §3). Returns what's still missing.
   const minMissing = (p, o) => { const m = [], base = ['home', 'follow', 'admit'].includes(o);
@@ -761,6 +772,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   function nextBar(p) {
     const btn = (attrs, label, extra = '') => `<button type="button" class="btn r-next" ${attrs}>${label}${extra}</button>`;
     const sec = (attrs, label) => `<button type="button" class="btn small ghost" ${attrs}>${label}</button>`;
+    if (S.role === 'orders') { const o = S.reqs.find((x) => x.pid === p.id && isOpenReq(x) && !x.acceptedBy && canAccept(x));
+      return o ? { step: `${REQ[o.type][0]} order`, text: `${esc(o.note)} · from ${esc(title(o.by))}`, primary: btn(`data-accept="${o.id}"`, 'Accept order') } : null; }
     const r = S.role === 'oncall' && myReq(p);
     if (r) {
       if (!r.acceptedBy) return { step: `${REQ[r.type][0]} request`, text: `From ${title(r.by)}${r.note ? `: “${esc(r.note)}”` : ''}`, primary: btn(`data-accept="${r.id}"`, 'Accept request') };
@@ -842,12 +855,19 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   }
 
   // ---------- PATIENT CARE: ON CALL (and the Supervisor's Requests) ----------
-  const reqCard = (r) => { const p = byId(r.pid), lv = reqLevel(r);
+  const ordWhere = (r) => (r.acceptedBy ? `${r.acceptedBy === 'me' ? 'You have it' : `${esc(first(r.acceptedBy))} has it`} · ${elapsed(r.acceptedAt)}` : `Waiting · ${elapsed(r.at)}`);
+  // An order is worked from its card: accept it, then send the result (Lab) or mark it ready (Pharmacy)
+  const ordCard = (r) => { const p = byId(r.pid), mineO = r.acceptedBy === 'me';
+    return `<div class="rq-card rq-ord ${reqLevel(r)}" style="--u:${deptColour(REQ[r.type][0])}">
+      <div class="rq-top"><span class="rq-type">${REQ[r.type][0]}</span>${upill(p.urgency, true)}<span class="rq-t">${ordWhere(r)}</span></div>
+      <div class="rq-main"><b>${esc(r.note)}</b><span>${esc(p.name)} · ${esc(roomIdOf(p.room) ? roomOf(p) : 'no room yet')} · from ${esc(title(r.by))}${r.sentTo && !r.acceptedBy ? ` · sent to ${esc(first(r.sentTo))}` : ''}</span></div>
+      ${mineO && r.type === 'lab' ? fbox('rq' + r.id, 'result', r.note, 'The result, e.g. normal, shows dehydration', 'Send result') : ''}<div class="row-btns">${mineO && r.type === 'pharmacy' ? `<button type="button" class="btn" data-rqdone="${r.id}">Ready</button>` : ''}${!r.acceptedBy && canAccept(r) ? `<button type="button" class="btn" data-accept="${r.id}">Accept order</button>` : ''}${mineO || S.role === 'super' ? `<button type="button" class="btn small ghost" data-open="${p.id}">Open the record</button>` : ''}${!r.acceptedBy && S.role === 'super' ? `<button type="button" class="btn small ghost" data-sendto="${r.id}">Send to…</button>` : ''}</div>${S.sendFor === r.id ? sendPanel(r) : ''}</div>`; };
+  const reqCard = (r) => { if (isOrd(r)) return ordCard(r); const p = byId(r.pid), lv = reqLevel(r);
     return `<div class="rq-card ${lv}" style="--u:${U(p.urgency).colour}">
       <div class="rq-top"><span class="rq-type">${REQ[r.type][0]}${r.mode === 'take' ? ': take to surgery' : r.mode === 'down' ? ': come down' : ''}</span>${upill(p.urgency, true)}<span class="rq-t">${r.acceptedBy ? (r.hereAt ? `${youAre(r.acceptedBy, 'at the bedside')}` : `${youAre(r.acceptedBy, 'on the way')} · ${elapsed(r.acceptedAt)}`) : `Waiting · ${elapsed(r.at)}`}</span></div>
       <button type="button" class="rq-main" data-open="${p.id}"><b>${esc(roomIdOf(p.room) ? roomOf(p) : 'Room –')} · ${esc(p.name)}</b><span>from ${esc(title(r.by))}${r.auto ? ' · from check-in' : ''}${r.note ? `: “${esc(r.note)}”` : ''}${r.sentTo && !r.acceptedBy ? ` · sent to ${esc(first(r.sentTo))}` : ''}</span><em class="rq-open">${!r.acceptedBy && canAccept(r) ? 'Open to accept' : r.acceptedBy === 'me' ? 'Open your consult' : 'Open the record'}</em></button>
       ${!r.acceptedBy && S.role === 'super' ? `<button type="button" class="btn small ghost" data-sendto="${r.id}">Send to…</button>${S.sendFor === r.id ? sendPanel(r) : ''}` : ''}</div>`; };
-  const sendPanel = (r) => `<div class="sendbox"><span class="muted small">Send it to someone. It's still their choice to accept.</span><div class="chips">${D.STAFF.filter((x) => !x.you && canAccept(r, x.id)).map((x) => `<button type="button" class="chip" data-sendsid="${x.id}">${esc(x.name)}</button>`).join('') || '<span class="muted small">Nobody on call can take this kind right now.</span>'}</div></div>`;
+  const sendPanel = (r) => `<div class="sendbox"><span class="muted small">Send it to someone. It's still their choice to accept.</span><div class="chips">${D.STAFF.filter((x) => !x.you && canAccept(r, x.id)).map((x) => `<button type="button" class="chip" data-sendsid="${x.id}">${esc(x.name)}</button>`).join('') || `<span class="muted small">${isOrd(r) ? `Nobody from the ${REQ[r.type][0]} is on the Chart.` : 'Nobody on call can take this kind right now.'}</span>`}</div></div>`;
   function reqSection() {
     const rank = { stuck: 0, late: 0, amber: 1, grey: 2, ok: 3 };
     const open = S.reqs.filter((r) => isOpenReq(r) && !r.acceptedBy && r.type !== 'imaging' && (S.role === 'super' || canAccept(r)))
@@ -855,9 +875,9 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     const mineR = S.reqs.filter((r) => isOpenReq(r) && r.acceptedBy === 'me' && r.type !== 'imaging');
     const taken = S.role === 'super' ? S.reqs.filter((r) => isOpenReq(r) && r.acceptedBy && r.acceptedBy !== 'me' && r.type !== 'imaging') : [];
     const trans = mine().filter((p) => p.phase === 'transferred');
-    return `<div class="pane-pad"><div class="pane-head"><div><h2>Requests</h2><p class="muted">${S.role === 'super' ? 'Everyone\u2019s requests. Amber has waited 3 minutes.' : `On call · ${esc(S.rdept)} · the first to accept gets it`}</p></div></div>
-      ${mineR.length ? `<h3 class="care-h">Your consults</h3>${mineR.map(reqCard).join('')}` : ''}
-      <h3 class="care-h">Open <span class="count">${open.length}</span></h3>${open.length ? open.map(reqCard).join('') : '<p class="muted">No open requests. They show up here the moment a nurse asks.</p>'}
+    return `<div class="pane-pad"><div class="pane-head"><div><h2>${S.role === 'orders' ? 'Orders' : 'Requests'}</h2><p class="muted">${S.role === 'super' ? 'Everyone\u2019s requests. Amber has waited 3 minutes.' : S.role === 'orders' ? `${esc(S.rdept)} · the first to accept gets it` : `On call · ${esc(S.rdept)} · the first to accept gets it`}</p></div></div>
+      ${mineR.length ? `<h3 class="care-h">${S.role === 'orders' ? 'Yours' : 'Your consults'}</h3>${mineR.map(reqCard).join('')}` : ''}
+      <h3 class="care-h">Open <span class="count">${open.length}</span></h3>${open.length ? open.map(reqCard).join('') : `<p class="muted">${S.role === 'orders' ? 'No open orders.' : 'No open requests. They show up here the moment a nurse asks.'}</p>`}
       ${taken.length ? `<h3 class="care-h">Taken</h3>${taken.map(reqCard).join('')}` : ''}
       ${trans.length ? `<h3 class="care-h">Transferred to you</h3><div class="care-list">${trans.map(careCard).join('')}</div>` : ''}</div>`;
   }
@@ -923,9 +943,10 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       ${c.closed ? `<div class="rs-closed"><b>Closed</b><span>${esc(c.why || 'No reason given')}</span><button type="button" class="btn small" data-a="roomopen">Open the room</button></div>`
         : `<div class="f"><span>Close the room <em>nobody can take it while it's closed</em></span><div class="fb-row"><input id="rc-why" placeholder="Why? e.g. Training in ${esc(roomName(id))}" autocomplete="off"><button type="button" class="btn warn" data-a="roomclose"${closeWhy(id) ? ` disabled title="${esc(closeWhy(id))}"` : ''}>Close room</button></div>${closeWhy(id) ? `<small class="muted">${esc(closeWhy(id))}</small>` : ''}</div>`}
       ${c.log.length ? `<details class="rs-log"><summary>Changes (${c.log.length})</summary><ol class="tl">${c.log.map((l) => `<li><time>${clock(l.at)}</time><span>${esc(l.t)} · ${esc(first(l.by))}</span></li>`).join('')}</ol></details>` : ''}</div>`; }
+  const roleWord = (sid) => { const r = sid === 'me' ? S.role : S.staffRole[sid]; return r === 'orders' ? staffDept(sid) : ROLE_NAME[r]; };   // a Lab or Pharmacy person is just 'Lab' or 'Pharmacy'
   function facePanel() { const sid = S.face; if (!sid) return ''; const x = staff(sid), m = mine(sid), cur = S.staffRole[sid];
     const roles = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['reception', 'Reception'], ['break', 'Break'], ['off', 'Not on the Chart']];
-    return `<div class="move-ask"><div class="ma-h">${face(sid)}<b>${esc(x.name)}</b><span class="muted small">${esc(x.dept)} · ${esc(ROLE_NAME[cur])}${bedsOf(sid).length ? ' · ' + esc(bedsOf(sid).join(', ')) : ''} · ${m.length} patient${m.length === 1 ? '' : 's'}</span><button type="button" class="link" data-a="facex">Close</button></div>
+    return `<div class="move-ask"><div class="ma-h">${face(sid)}<b>${esc(x.name)}</b><span class="muted small">${cur === 'orders' ? '' : esc(x.dept) + ' · '}${esc(roleWord(sid))}${bedsOf(sid).length ? ' · ' + esc(bedsOf(sid).join(', ')) : ''} · ${m.length} patient${m.length === 1 ? '' : 's'}</span><button type="button" class="link" data-a="facex">Close</button></div>
       <div class="chips">${roles.map(([k, l]) => `<button type="button" class="chip${cur === k ? ' on' : ''}" data-setrole="${k}"${k === 'reception' && !S.recOpen ? ' disabled' : ''}>${l}</button>`).join('')}${cur === 'room' ? `<button type="button" class="chip${isReady(sid) ? ' on' : ''}" data-setready="${sid}">${isReady(sid) ? 'Ready' : 'Not ready'}</button>` : ''}</div>
       ${S.roleAsk ? `<div class="sendbox"><b>${esc(first(sid))} has ${m.length} patient${m.length > 1 ? 's' : ''}. Hand them back and change to ${esc(ROLE_NAME[S.roleAsk])}?</b><span class="row-btns"><button type="button" class="btn small" data-a="roleyes">Hand back and change</button><button type="button" class="btn small ghost" data-a="roleno">Cancel</button></span></div>` : ''}
       ${svFaceActs(sid)}
@@ -949,6 +970,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const personStatus = (sid) => { const r = S.staffRole[sid], rq = helping(sid), m = mine(sid), tc = S.staffCall[sid], tcc = tc && callById(tc.id);
     const vis = visitOf(sid); if (vis) return vis.state === 'arrived' ? [`Visiting ${roomName(vis.room)}: ${vWords(vis)}`, 'busy'] : [`On the way to ${roomName(vis.room)}`, 'go'];
     if (tcc && tc.state !== 'declined') return tc.state === 'arrived' ? [`At trauma · ${roomName(tcc.room)}`, 'busy'] : tc.state === 'on_way' ? [`Going to trauma · ${roomName(tcc.room)}`, 'go'] : ['Trauma call: not answered', 'go'];
+    if (rq && isOrd(rq) && byId(rq.pid)) return ['Working on an order', 'busy'];
     if (rq && byId(rq.pid)) { /* a request for a deleted chart is skipped */ const q = byId(rq.pid), rm = roomIdOf(q.room) || '?'; return rq.hereAt ? [`In ${rm} · ${RT[rq.type]}`, 'busy'] : [`Going to ${rm} · ${RT[rq.type]}`, 'go']; }
     if (r === 'break') return ['Break', 'off']; if (r === 'off') return ['Not on the Chart', 'off'];
     if (r === 'reception') return ['At the desk', 'ok'];
@@ -958,9 +980,9 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     if (m.length) return [m.length > 1 ? `With ${m.length} patients` : 'With patient', 'busy'];
     if (r === 'room' && !bedsOf(sid).length) return ['No room yet', 'off'];
     if (isReady(sid)) return ['Ready', 'ok'];
-    return [r === 'oncall' ? 'Available' : 'Free', 'ok']; };
+    return [r === 'oncall' || r === 'orders' ? 'Available' : 'Free', 'ok']; };
   const staffChip = (x) => { const m = mine(x.id), b = bedsOf(x.id), r = S.staffRole[x.id], [st, sc] = personStatus(x.id);
-    return `<button type="button" class="staff-drop${S.face === x.id ? ' sel' : ''}" data-sid="${x.id}" data-dragsid="${x.id}" title="${esc(x.name)} · ${esc(st)}" style="--dc:${deptColour(x.dept)};--st:${{ ok: '#0D7D74', go: '#F0A530', busy: '#3A82D0', off: '#9aa9c4' }[sc]}">${face(x.id)}<span><b>${esc(x.name)}</b><small>${esc(ROLE_NAME[r])}${r === 'oncall' || r === 'room' ? ' · ' + esc(x.dept) : ''}${b.length ? ' · ' + esc(b.map(shortBed).join(', ')) : ''}${m.length ? ` · ${m.length} of ${D.LIMIT}` : ''}</small></span><em class="ps-st ${sc}">${esc(st)}</em></button>`; };
+    return `<button type="button" class="staff-drop${S.face === x.id ? ' sel' : ''}" data-sid="${x.id}" data-dragsid="${x.id}" title="${esc(x.name)} · ${esc(st)}" style="--dc:${deptColour(x.dept)};--st:${{ ok: '#0D7D74', go: '#F0A530', busy: '#3A82D0', off: '#9aa9c4' }[sc]}">${face(x.id)}<span><b>${esc(x.name)}</b><small>${esc(roleWord(x.id))}${r === 'oncall' || r === 'room' ? ' · ' + esc(x.dept) : ''}${b.length ? ' · ' + esc(b.map(shortBed).join(', ')) : ''}${m.length ? ` · ${m.length} of ${D.LIMIT}` : ''}</small></span><em class="ps-st ${sc}">${esc(st)}</em></button>`; };
   const incomingChips = () => S.incoming.filter((i) => !i.done).map((i) => `<span class="q-chip inc${S.role === 'super' ? '' : ' ro'}" style="--u:${U(i.urgency).colour}"${S.role === 'super' && !isPhone() ? ` data-drag="${i.id}" title="Drag onto a bed to reserve it"` : ''}><b>${esc(i.name)}</b><small>Ambulance · ${since(i.at) >= SEC(i.eta * 60) ? 'arriving now' : 'ETA ' + countdown(i.at, i.eta * 60)}</small></span>${S.role === 'super' && !S.calls.some((c) => c.pid === i.id) ? bayPlaceBtn(byId(i.id)) || `<button type="button" class="tc-chip" data-tc="new" data-tcpid="${i.id}" title="Call a trauma team for ${esc(i.name)}">Trauma call</button>` : ''}`).join('');
   // The People list starts narrow while the Emergency wing is on, so the wider plan has the room (still opens with ‹).
   const pplOpen = () => (S.peopleOpen == null ? window.innerWidth >= (plainMain() ? 1400 : 1900) : S.peopleOpen);
@@ -976,7 +998,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       + (S.role === 'super' && o.length > 1 ? `<div class="map-sw zn-mine" role="group" aria-label="Zones you look after"><span>You cover</span>${o.map((z) => `<button type="button" data-myzone="${z}" aria-pressed="${v.includes(z)}" title="${esc(zName(z))}">Zone ${z}</button>`).join('')}</div>` : ''); };
   function planSection() {
     const q = upNext(), ppl = D.STAFF.filter((x) => !x.you && !isAdminOnly(x.id)), nReq = S.reqs.filter((r) => isOpenReq(r) && !r.acceptedBy && r.type !== 'imaging').length;
-    const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
+    const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['orders', 'Lab and Pharmacy'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
     if (!S.session) S.endSess = false;
     const asks = `${S.endSess ? endSessionPanel() : ''}${teamWarnPanel()}${whoPanel()}${pendRoomPanel()}${movePanel()}`, open = pplOpen();
     return `<div class="plan">${asks ? `<div class="plan-asks">${asks}</div>` : ''}
@@ -1212,9 +1234,11 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // "What you did", orders, results and diagnoses are typed, not picked (owner, 19 Nov 2026: "we don't know what the
   // in-game stuff is"). Under each box: what staff have typed before, most used first; tap one to use it again. The
   // list grows from use. Counts come from every record in the prototype (in the real Chart: the database).
+  const ORD_PICKS = { lab: ['Blood sample', 'Urine sample', 'Throat swab', 'Wound swab'], pharmacy: ['Painkillers', 'Antibiotics', 'IV fluids', 'Allergy medicine'] };
   const usage = (kind, key) => { const all = P(), c = new Map(), add = (t) => { if (t) { const k = t.trim(); c.set(k, (c.get(k) || 0) + 1); } };
     if (kind === 'did') all.forEach((x) => x.did.forEach((d) => add(d.what)));
     if (kind === 'order') all.forEach((x) => x.orders.forEach((o) => add(o.what)));
+    if (ORD_PICKS[kind]) return ORD_PICKS[kind].map((w) => [w, 1]);
     if (kind === 'result') all.forEach((x) => x.orders.forEach((o) => { if (o.result && (!key || o.what.toLowerCase() === key.toLowerCase())) add(o.result); }));
     if (kind === 'dx') all.forEach((x) => add(x.diagnosis));
     if (kind === 'sym') all.forEach((x) => (x.symptoms || []).forEach(add));
@@ -1237,7 +1261,16 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       ${p.diagnosis ? `<p class="rs-dx">Diagnosis: <b>${esc(p.diagnosis)}</b></p>` : ''}</section>`; };
   const tagList = (list, rmAttr) => (list.length ? `<div class="tags">${list.map((x, i) => `<span class="tag">${esc(x)}<button type="button" ${rmAttr}="${i}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')}</div>` : '');
   const didList = (p) => (p.did.length ? `<ul class="didlist">${p.did.map((d, i) => `<li><time>${clock(d.at)}</time><span>${esc(d.what)}</span><small>${esc(first(d.by))}</small>${d.by === 'me' ? `<button type="button" class="x-mini" data-didrm="${i}" aria-label="Remove ${esc(d.what)}">×</button>` : ''}</li>`).join('')}</ul>` : '');
-  const WHO = ['Anyone', 'Nurse', 'Doctor', 'Radiology'];
+  const WHO = ['Anyone', 'Nurse', 'Doctor', 'Radiology', 'Lab', 'Pharmacy'];
+  const forWho = (w) => (w === 'Anyone' ? 'anyone can do it' : ['Radiology', 'Lab', 'Pharmacy'].includes(w) ? `for ${w === 'Radiology' ? '' : 'the '}${w}` : 'for a ' + esc(String(w).toLowerCase()));
+  const ordReq = (o) => S.reqs.find((r) => isOrd(r) && r.entry === o.id && isOpenReq(r));   // the open Lab or Pharmacy request behind an order
+  const ordBtns = (o, i) => { const r = ordReq(o); return `<span class="row-btns">${r && (r.by === 'me' || S.role === 'super') ? `<button type="button" class="btn small ghost" data-rqcancel="${r.id}">Cancel</button>` : ''}${S.role === 'orders' ? '' : `<button type="button" class="btn small" data-odone="${i}">${isPhone() ? 'Done' : 'Mark done'}</button>`}</span>`; };
+  // Lab or Pharmacy, then type it or tap one. Says so when nobody is there to take it.
+  const ordersOn = (t) => S.role === 'orders' && S.rdept === REQ[t][0] || D.STAFF.some((x) => !x.you && S.staffRole[x.id] === 'orders' && x.dept === REQ[t][0]);
+  const orderMenu = () => { const t = S.ordTo === 'pharmacy' ? 'pharmacy' : 'lab';
+    return `<div class="chips ord-to" role="group" aria-label="Order from">${['lab', 'pharmacy'].map((k) => `<button type="button" class="chip${t === k ? ' on' : ''}" aria-pressed="${t === k}" data-ordto="${k}">${REQ[k][0]}</button>`).join('')}</div>
+      ${ordersOn(t) ? '' : `<p class="ord-none">Nobody from the ${REQ[t][0]} is on the Chart. You can still order it, then mark it done yourself in Orders.</p>`}
+      ${fbox(t, t, '', t === 'lab' ? 'Which test? e.g. blood sample' : 'Which medicine, and how much?', 'Order')}`; };
   const whoPick = () => `<div class="chips who" role="group" aria-label="Who does it">${WHO.map((w) => chip(w, (S.orderWho || 'Anyone') === w, `data-ow="${w}"`)).join('')}</div>`;
   const resultsBlock = (p, big) => { const done = p.orders.filter((o) => o.done);
     return done.length ? done.map((o) => { const i = p.orders.indexOf(o); return `<div class="res"><b>${esc(o.what)}</b>${o.result ? `<span class="res-v">${esc(o.result)} <button type="button" class="link" data-reschange="${i}">Change</button></span>` : fbox('res' + i, 'result', o.what, 'What came back? e.g. normal, shows dehydration', 'Save')}</div>`; }).join('')
@@ -1246,13 +1279,14 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const canReq = (p) => p.stage === 'care' && (p.nurse === 'me' || S.role === 'super');
   // Requests: one per type at a time (audit #5); an open one shows its state with Chase / Cancel instead of Ask.
   const openReqOf = (p, t) => S.reqs.find((r) => r.pid === p.id && r.type === t && isOpenReq(r));
-  const reqMenu = (p) => { const sel = S.rq, ex = sel && openReqOf(p, sel);
-    return `<div class="rq-menu"><div class="chips">${['doctor', 'surgery', 'imaging', 'help'].map((t) => { const o = openReqOf(p, t); return `<button type="button" class="chip${sel === t ? ' on' : ''}${o ? ' has' : ''}" data-rqpick="${t}">${REQ[t][0]}${o ? ` · ${o.acceptedBy ? 'accepted' : 'requested'}` : ''}</button>`; }).join('')}<button type="button" class="chip code-chip" data-rqcode="${p.id}">Code Blue</button></div>
+  const reqMenu = (p) => { const sel = S.rq, ex = sel && sel !== 'orders' && openReqOf(p, sel);
+    return `<div class="rq-menu"><div class="chips">${['doctor', 'surgery', 'imaging', 'orders', 'help'].map((t) => { if (t === 'orders') { const n = reqsFor(p).filter(isOrd).length; return `<button type="button" class="chip${sel === t ? ' on' : ''}${n ? ' has' : ''}" data-rqpick="orders">Orders${n ? ` · ${n} open` : ''}</button>`; } const o = openReqOf(p, t); return `<button type="button" class="chip${sel === t ? ' on' : ''}${o ? ' has' : ''}" data-rqpick="${t}">${REQ[t][0]}${o ? ` · ${o.acceptedBy ? 'accepted' : 'requested'}` : ''}</button>`; }).join('')}<button type="button" class="chip code-chip" data-rqcode="${p.id}">Code Blue</button></div>
     ${ex ? `<div class="rq-ex"><span>${esc(REQ[sel][0])} ${ex.type === 'imaging' ? 'in progress' : `requested ${ago(ex.at) === 'just now' ? 'just now' : ago(ex.at) + ' ago'} · ${ex.acceptedBy ? youAre(ex.acceptedBy, ex.hereAt ? 'at the bedside' : 'on the way') : 'waiting'}`}${ex.auto ? ' · from check-in' : ''}.</span><span class="row-btns">${!ex.acceptedBy && ex.type !== 'imaging' ? `<button type="button" class="btn small" data-rqchase="${ex.id}">Chase</button>` : ''}${ex.type !== 'imaging' ? `<button type="button" class="btn small ghost" data-rqcancel="${ex.id}">Cancel request</button>` : ''}</span></div>`
-      : sel ? `<p class="muted small">${REQ[sel][1]}.</p>${sel === 'surgery' ? `<div class="chips">${chip('Come down', S.rqMode !== 'take', 'data-rqmode="down"')}${chip('Take to surgery', S.rqMode === 'take', 'data-rqmode="take"')}</div>` : ''}
+      : sel === 'orders' ? orderMenu() : sel ? `<p class="muted small">${REQ[sel][1]}.</p>${sel === 'surgery' ? `<div class="chips">${chip('Come down', S.rqMode !== 'take', 'data-rqmode="down"')}${chip('Take to surgery', S.rqMode === 'take', 'data-rqmode="take"')}</div>` : ''}
       <div class="fb-row"><input id="rq-note" placeholder="${sel === 'imaging' ? 'Which scan? e.g. X-ray of the left arm (optional)' : 'One line, optional: e.g. chest pain, ECG changed'}" autocomplete="off"><button type="button" class="btn" data-rqgo="${p.id}">${sel === 'imaging' ? 'Going to Radiology' : 'Send request'}</button></div>` : ''}</div>`; };
   const reqBlock = (p) => { const rs = reqsFor(p), c = codeFor(p); if (!rs.length && !c) return '';
     return `<div class="rq-block">${c ? `<div class="rq-row code"><span class="rq-type">Code Blue</span><span>Called ${elapsed(c.at)} ago by ${esc(first(c.by))}</span><span class="row-btns"><button type="button" class="btn small" data-codeclear="${p.id}">Clear Code Blue</button></span></div>` : ''}${rs.map((r) => { const lv = reqLevel(r);
+      if (isOrd(r)) return `<div class="rq-row ${lv}"><span class="rq-type">${RT[r.type]}</span><span><b>${esc(r.note)}</b> · ${ordWhere(r)}</span><span class="row-btns">${lv === 'late' && (r.by === 'me' || S.role === 'super') ? `<button type="button" class="btn small" data-rqagain="${r.id}">Ask someone else</button>` : ''}${r.by === 'me' || S.role === 'super' ? `<button type="button" class="btn small ghost" data-rqcancel="${r.id}">Cancel</button>` : ''}</span></div>`;
       return `<div class="rq-row ${lv}"><span class="rq-type" title="${esc(REQ[r.type][0])}">${RT[r.type]}</span><span>${r.type === 'imaging' ? `In Radiology · ${elapsed(r.at)}` : r.acceptedBy ? `${youAre(r.acceptedBy, r.hereAt ? 'at the bedside' : 'on the way')} · ${elapsed(r.acceptedAt)}` : `No one has accepted yet · ${elapsed(r.at)}`}${r.auto ? ' · from check-in' : ''}</span>
         <span class="row-btns">${r.type === 'imaging' && r.by === 'me' ? `<button type="button" class="btn small" data-rqdone="${r.id}">Back on the ward</button>` : ''}${lv === 'late' ? `<button type="button" class="btn small" data-rqagain="${r.id}">Ask someone else</button>` : ''}</span>
         ${lv === 'stuck' && !r.kept && r.by === 'me' ? `<div class="rq-stuck"><b>No one has accepted yet.</b><span class="row-btns"><button type="button" class="btn small ghost" data-rqkeep="${r.id}">Keep waiting</button><button type="button" class="btn small ghost" data-rqwithout="${r.id}">Continue without</button><button type="button" class="btn small" data-rqhelp="${r.id}">Request assistance</button></span></div>` : ''}</div>`; }).join('')}</div>`; };
@@ -1271,7 +1305,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       <section class="rs rs-death">${S.deathFor === p.id ? deathForm(p) : '<button type="button" class="btn small ghost" data-a="deathopen">Record a death…</button>'}</section>`;
   function recordPane(p) {
     const steps = ['Waiting', 'Assessment', 'Treatment', 'Discharge'], si = p.phase === 'assigned' || p.phase === 'called' || p.stage === 'queue' ? 0 : p.did.length || p.orders.length || p.diagnosis ? 2 : 1;
-    const consult = S.role === 'oncall' && p.nurse !== 'me';   // the On call doctor's view: their job, not the nurse's chart
+    const consult = ['oncall', 'orders'].includes(S.role) && p.nurse !== 'me';   // the On call doctor's view: their job, not the nurse's chart
     const tabs = [['chart', 'Chart'], ['orders', 'Orders'], ['results', 'Results'], ...(consult || p.stage !== 'care' || (p.nurse !== 'me' && S.role !== 'super') ? [] : [['leave', 'Discharge']])];
     if (!tabs.some((t) => t[0] === S.tab)) S.tab = 'chart';
     const nurseOwns = p.nurse === 'me' || S.role === 'super';
@@ -1286,8 +1320,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       ${(p.consults || []).length ? `<section class="rs"><h4>Consults</h4><ul class="didlist">${p.consults.map((c) => `<li><time>${clock(c.at)}</time><span>${esc(c.text || 'No note')}</span><small>${esc(REQ[c.type][0])} · ${esc(first(c.by))}</small></li>`).join('')}</ul></section>` : ''}
       <section class="rs"><h4>Notes</h4><textarea id="p-notes" rows="2" placeholder="Anything worth knowing"${consult ? ' readonly' : ''}>${esc(p.notes)}</textarea></section>
       <details class="rs hist"><summary>History</summary>${timeline(p)}<h5>Colour changes</h5>${colourHistory(p)}</details>`;
-    if (S.tab === 'orders') body = `<section class="rs"><h4>Orders</h4>${p.orders.length ? `<ul class="olist">${p.orders.map((o, i) => `<li class="${o.done ? 'done' : ''}"><div><b>${esc(o.what)}</b><small>Ordered by ${esc(first(o.by))} · ${clock(o.at)} · ${o.who === 'Anyone' ? 'anyone can do it' : o.who === 'Radiology' ? 'for Radiology' : 'for a ' + esc(o.who.toLowerCase())}</small></div>${o.done ? `<span class="okmark">Done ${clock(o.done)}</span>` : `<button type="button" class="btn small" data-odone="${i}">Mark done</button>`}</li>`).join('')}</ul>` : '<p class="muted">No orders yet.</p>'}</section>
-      <section class="rs"><h4>New order</h4>${whoPick()}${fbox('ord', 'order', '', 'e.g. blood sample, X-ray of the left leg', 'Order')}</section>`;
+    if (S.tab === 'orders') body = `<section class="rs"><h4>Orders</h4>${p.orders.length ? `<ul class="olist">${p.orders.map((o, i) => `<li class="${o.done ? 'done' : ''}"><div><b>${esc(o.what)}</b><small>Ordered by ${esc(first(o.by))} · ${clock(o.at)} · ${forWho(o.who)}${ordReq(o) ? ` · ${ordWhere(ordReq(o))}` : ''}</small></div>${o.done ? `<span class="okmark">Done ${clock(o.done)}</span>` : ordBtns(o, i)}</li>`).join('')}</ul>` : '<p class="muted">No orders yet.</p>'}</section>
+      ${S.role === 'orders' ? '' : `<section class="rs"><h4>New order</h4>${whoPick()}${fbox('ord', 'order', '', 'e.g. blood sample, X-ray of the left leg', 'Order')}</section>`}`;
     if (S.tab === 'results') body = `<section class="rs"><h4>Results</h4>${resultsBlock(p)}</section><section class="rs"><h4>Diagnosis</h4>${dxBlock(p)}</section>`;
     if (S.tab === 'leave') body = leaveBody(p);
     const movable = p.room && ((p.nurse === 'me' && freeBedsOf('me').length) || S.role === 'super');
@@ -1302,21 +1336,23 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
       <div class="r-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}${k === 'orders' && p.orders.some((o) => !o.done) ? ` <i>${p.orders.filter((o) => !o.done).length}</i>` : ''}</button>`).join('')}</div>
       <div class="r-body">${body}${voidBlock(p)}</div></div>`;
   }
-  const SECTIONS = { reception: [['desk', 'Front Desk']], room: [['myroom', 'My Room'], ['board', 'Ward Board']], oncall: [['reqs', 'Requests'], ['board', 'Ward Board']],
+  const SECTIONS = { reception: [['desk', 'Front Desk']], room: [['myroom', 'My Room'], ['board', 'Ward Board']], oncall: [['reqs', 'Requests'], ['board', 'Ward Board']], orders: [['reqs', 'Orders'], ['board', 'Ward Board']],
     road: [['road', 'Incoming'], ['board', 'Ward Board']], super: [['plan', 'Floor Plan'], ['desk', 'Front Desk'], ['reqs', 'Requests'], ['board', 'Ward Board']] };
   const me = () => staff('me');
   function roleScreen() {
     const can = (r) => (S.canPick || []).includes(r);
     const ds = D.CARE_DEPTS.map((x) => x[0]).filter((d) => S.myDepts.includes(d)), room = can('room') ? ds.filter((d) => d !== 'Paramedicine') : [], oc = can('on_call') ? ds.filter((d) => d === 'Medical' || d === 'Surgical') : [];
+    const od = can('orders') ? ORDER_DEPTS.map((x) => x[0]).filter((d) => S.myDepts.includes(d)) : [], bedside = room.length || oc.length || (can('road') && ds.includes('Paramedicine'));
     const db = (r, d) => `<button type="button" class="btn" style="--dc:${deptColour(d)}" data-role="${r}" data-rdept="${d}">${d}</button>`;
     return `<div class="role-screen"><div class="rs-in"><span class="lab">${S.session ? 'Session live' : 'No session running'} · CBH Chart</span><h1>What are you doing ${S.session ? 'this session' : 'right now'}?</h1>
       <p class="muted">${S.session ? 'Pick one. During a session the patients are players only: no NPCs.' : `No session is on, so NPC patients can be charted.${nextSess() ? ` Next session: <b>${esc(nextSess())}</b>.` : ''}`}</p>
       <div class="role-cards">
         ${can('reception') || !S.recOpen ? `<button type="button" class="rc" data-role="reception"${S.recOpen ? '' : ' disabled'}><span class="rc-ic rc-rec" aria-hidden="true"></span><b>Reception</b><span>${S.recOpen ? 'Check people in, set their colour, call them in, check them out. You only see the front desk.' : 'The supervisor has closed Reception, so everyone is Patient Care.'}</span></button>` : ''}
-        <div class="rc care"><span class="rc-ic rc-care" aria-hidden="true"></span><b>Patient Care</b>
+        ${bedside || !od.length ? `<div class="rc care"><span class="rc-ic rc-care" aria-hidden="true"></span><b>Patient Care</b>
           ${!room.length && !oc.length && !(can('road') && ds.includes('Paramedicine')) ? '<p class="muted small">None of your departments work at the bedside.</p>' : ''}${room.length ? `<div class="pc-opt"><b>Room</b><span>Pick your room, press Ready, and you're given patients.</span><div class="rc-depts">${room.map((d) => db('room', d)).join('')}</div></div>` : ''}
           ${oc.length ? `<div class="pc-opt"><b>On call</b><span>Take doctor requests: go to the room and write your part.</span><div class="rc-depts">${oc.map((d) => db('oncall', d)).join('')}</div></div>` : ''}
-          ${can('road') && ds.includes('Paramedicine') ? `<div class="pc-opt"><b>Road</b><span>Ambulance cases: tell the ER who's coming.</span><div class="rc-depts">${db('road', 'Paramedicine')}</div></div>` : ''}</div>
+          ${can('road') && ds.includes('Paramedicine') ? `<div class="pc-opt"><b>Road</b><span>Ambulance cases: tell the ER who's coming.</span><div class="rc-depts">${db('road', 'Paramedicine')}</div></div>` : ''}</div>` : ''}
+        ${od.length ? `<div class="rc care"><span class="rc-ic rc-ord${od.length === 1 && od[0] === 'Pharmacy' ? ' ph' : ''}" aria-hidden="true"></span><b>${od.length > 1 ? 'Lab and Pharmacy' : od[0]}</b><span>${od.length > 1 ? 'Take orders from the ward, then send back the result or have the medicine ready.' : od[0] === 'Lab' ? 'Take orders from the ward, then send the result back.' : 'Take medicine orders from the ward and have them ready.'}</span><div class="rc-depts">${od.map((d) => db('orders', d)).join('')}</div></div>` : ''}
         ${S.canSuper && can('supervisor') ? '<button type="button" class="rc" data-role="super"><span class="rc-ic rc-sup" aria-hidden="true"></span><b>Supervisor</b><span>Run the floor plan: give out patients and rooms, and watch requests. You have Supervise sessions (session hosts get it too).</span></button>' : ''}
       </div>${S.superOther && S.canSuper ? '<p class="muted small">Someone else is supervising. Two supervisors both have full powers.</p>' : ''}</div></div>`;
   }
@@ -1330,8 +1366,8 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   const codeBar = () => (S.codes.length ? `<div class="code-bar" role="alert">${S.codes.map((c) => { const p = byId(c.pid); return `<div><b>CODE BLUE</b><span class="cb-room">${esc(roomOf(p))}</span><span class="cb-pt">· ${esc(p.name)}</span><span class="cb-t">· ${elapsed(c.at)}</span>${p.nurse === 'me' || S.role === 'super' ? `<button type="button" class="btn small" data-codeclear="${p.id}">Clear</button>` : ''}</div>`; }).join('')}</div>` : '');
   // The role card (owner, 19 Nov 2026): your role and team as a gradient in that team's colour. Reception is a warm
   // yellow, Supervisor goes teal to Executive blue.
-  const roleLabel = () => (S.role === 'room' ? `Room · ${S.rdept}` : S.role === 'oncall' ? `On call · ${S.rdept}` : S.role === 'road' ? 'Road · Paramedicine' : ROLE_NAME[S.role] || '');
-  const roleSub = () => ({ reception: 'Check-ins, call-outs, after-care', room: `${bedsOf('me').join(' · ') || 'No room yet'}${bedsOf('me').length ? ` · ${mine().length} of ${D.LIMIT}` : ''}`, oncall: 'Doctor and help requests',
+  const roleLabel = () => (S.role === 'room' ? `Room · ${S.rdept}` : S.role === 'oncall' ? `On call · ${S.rdept}` : S.role === 'road' ? 'Road · Paramedicine' : S.role === 'orders' ? S.rdept : ROLE_NAME[S.role] || '');
+  const roleSub = () => ({ reception: 'Check-ins, call-outs, after-care', room: `${bedsOf('me').join(' · ') || 'No room yet'}${bedsOf('me').length ? ` · ${mine().length} of ${D.LIMIT}` : ''}`, oncall: 'Doctor and help requests', orders: 'Orders from the ward',
     road: 'Ambulance cases for the ER', super: superOn() && S.superOther ? 'You and 1 other' : 'The whole floor' }[S.role] || '');
   const roleGrad = () => { if (S.role === 'reception') return 'background:linear-gradient(135deg,#FFD66B,#FFAA00);color:#0B1E4A';
     if (S.role === 'super') return 'background:linear-gradient(135deg,#2ED3C6,#3A82D0)';
@@ -1445,13 +1481,13 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // Watch for things that are new since the last redraw, so every path (auto-assign, the supervisor, demo staff) alerts the same way.
   const W = { ready: false, mine: new Set(), req: new Set(), code: new Set(), q: new Set(), co: new Set() };
   function alertWatch() {
-    const mineA = mine().filter((p) => p.phase === 'assigned'), reqs = S.role === 'oncall' || S.role === 'room' ? S.reqs.filter((r) => isOpenReq(r) && !r.acceptedBy && r.type !== 'imaging' && canAccept(r)) : [];
+    const mineA = mine().filter((p) => p.phase === 'assigned'), reqs = ['oncall', 'room', 'orders'].includes(S.role) ? S.reqs.filter((r) => isOpenReq(r) && !r.acceptedBy && r.type !== 'imaging' && canAccept(r)) : [];
     const now = { mine: new Set(mineA.map((p) => p.id)), req: new Set(reqs.map((r) => `${r.id}:${r.chase || 0}`)), code: new Set(S.codes.map((c) => c.pid + '@' + +new Date(c.at))), q: new Set(S.role === 'super' ? upNext().map((p) => p.id) : []), co: new Set(S.deskBy === 'me' || (S.role === 'super' && !S.deskBy) ? callOuts().map((p) => p.id) : []) };
     if (W.ready) {
       S.codes.filter((c) => !W.code.has(c.pid + '@' + +new Date(c.at))).forEach((c) => { const p = byId(c.pid); alertMe('code', 'CODE BLUE', `${roomOf(p)} · ${p.name}`, p.id); });
       mineA.filter((p) => !W.mine.has(p.id)).forEach((p) => { if (!isPhone() && !S.open) { S.open = p.id; S.tab = 'chart'; setTimeout(render, 0); } });
       mineA.filter((p) => !W.mine.has(p.id)).forEach((p) => alertMe(p.handback ? 'handback' : 'patient', p.handback ? 'Handed over to you' : 'New patient', `${p.name} · ${U(p.urgency).name} · ${p.room || ''}. Accept within a minute.`, p.id));
-      reqs.filter((r) => !W.req.has(`${r.id}:${r.chase || 0}`)).forEach((r) => { const p = byId(r.pid); alertMe('req', `${REQ[r.type][0]} request`, `${roomOf(p)} · ${p.name} · from ${title(r.by)}`, p.id); });
+      reqs.filter((r) => !W.req.has(`${r.id}:${r.chase || 0}`)).forEach((r) => { const p = byId(r.pid); alertMe('req', `${REQ[r.type][0]} ${isOrd(r) ? 'order' : 'request'}`, `${isOrd(r) ? r.note + ' · ' : ''}${roomOf(p)} · ${p.name} · from ${title(r.by)}`, p.id); });
       upNext().filter((p) => S.role === 'super' && !W.q.has(p.id)).forEach((p) => alertMe('arrival', 'New in Up next', `${p.name} · ${U(p.urgency).name}`, p.id));
       [...now.co].filter((id) => !W.co.has(id)).forEach((id) => { const p = byId(id); if (p) alertMe('called', 'Call a patient in', say(p), p.id); });
     }
@@ -1503,7 +1539,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
   // The Chart's own menu is a slim rail while you work (owner, 19 Nov 2026): the role as a coloured chip; it opens on
   // hover or click to show the role card, Change role and the demo. The views are tabs across the top instead.
   function rail() {
-    const ab = { reception: 'RC', room: 'RM', oncall: 'OC', road: 'RD', super: 'SV' }[S.role] || '';
+    const ab = { reception: 'RC', room: 'RM', oncall: 'OC', road: 'RD', orders: S.rdept === 'Pharmacy' ? 'PH' : 'LB', super: 'SV' }[S.role] || '';
     return `<nav class="rail${S.railOpen ? ' open' : ''}" aria-label="CBH Chart"><div class="rail-in">
       <div class="in-head"><span class="in-tile" aria-hidden="true"></span><div class="rx"><b>CBH Chart</b><small class="${S.session ? 'open' : ''}">${S.session ? 'Session live' : 'No session running'}</small></div></div>
       <button type="button" class="role-chip" style="${roleGrad()}" data-role="${S.role || ''}" data-dept="${esc(S.rdept || '')}" data-a="rail" aria-expanded="${!!S.railOpen}" title="${esc(roleLabel())}">${ab}</button>
@@ -1594,7 +1630,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     const pick = S.fp === 'pick', q = upNext(), n = pick ? pickSelNow().length : 0;
     const sheet = pick ? '' : `${S.endSess ? endSessionPanel() : ''}${svPanel()}${bayPanel()}${pdPanel()}${teamWarnPanel()}${whoPanel()}${pendRoomPanel()}${movePanel()}${bedActPanel()}${S.roomPanel ? roomPanel() : ''}${S.face ? facePanel() : ''}`;
     const ppl = D.STAFF.filter((x) => !x.you && !isAdminOnly(x.id));
-    const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
+    const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['orders', 'Lab and Pharmacy'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
     const side = pick ? `<div class="fpx-pick"><b>${n ? `${esc(pickSelNow()[0])} picked` : 'Tap a bed to take it'}</b><span>One bed each.${S.rdept ? ` ${esc(S.rdept)} rooms are outlined.` : ''}</span>${n ? `<button type="button" class="btn big" data-a="pickdone">Done · ${n} bed${n > 1 ? 's' : ''}</button>` : ''}</div>`
       : sheet ? `<div class="fpx-sheet">${sheet}</div>`
       : `<div class="fpx-ppl plan-s"><span class="ps-l fpx-h">People</span>${grp.map(([k, l]) => { const xs = ppl.filter((x) => S.staffRole[x.id] === k); return xs.length ? `<span class="ps-l">${l}</span>${xs.map(staffChip).join('')}` : ''; }).join('') || '<p class="muted small">Nobody else is on the Chart.</p>'}${admBox()}</div>`;
@@ -1679,7 +1715,7 @@ window.CBH_CHART_OFF = !!(window.CBH_CONFIG && window.CBH_CONFIG.chartKill === t
     const plist = (list, attrs, extra) => `<ul class="ph-list">${list.map((x) => `<li style="--u:${x.urgency ? U(x.urgency).colour : '#9aa9c4'}"><button type="button" class="ph-row" ${attrs(x)}><span class="ubar"></span><span><b>${esc(x.name)}</b><small>${extra(x)}</small></span></button></li>`).join('')}</ul>`;
     if (S.fp && (S.fp === 'pick' ? !S.pick : S.role !== 'super')) S.fp = false;
     if (t.s === 'plan') { const q = upNext(), ppl = D.STAFF.filter((x) => !x.you && !isAdminOnly(x.id));
-      const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
+      const grp = [['room', 'Room'], ['oncall', 'On call'], ['road', 'Road'], ['orders', 'Lab and Pharmacy'], ['reception', 'Reception'], ['break', 'On a break'], ['off', 'Off the Chart']];
       h = `${phHead('Floor Plan', `${esc(zTitle())} · ${bedsInUse()}`)}${mapSwitch()}${tabBar()}
       <details class="ph-sess"${S.phSess ? ' open' : ''}><summary data-a="phsess">Session settings</summary><div class="ph-sess-in">
         <button type="button" class="dm-t${S.recOpen ? ' on' : ''}" data-a="recopen" aria-pressed="${S.recOpen}">Allow Reception</button>
@@ -1730,15 +1766,15 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     if (t.s === 'p-urg' && p) h = `${phHead('Triage colour', p.colourConfirmed ? 'Confirmed' : 'Set at check-in: confirm or change')}${urgPicker(p.urgency, 'data-purg')}${p.colourConfirmed ? '' : `<button type="button" class="btn big" data-a="pconfirm">Confirm ${esc(U(p.urgency).name)}</button>`}`;
     if (t.s === 'p-num' && p) h = `${phHead('Vitals', 'Copy them from the monitor')}${vitalForm()}`;
     if (t.s === 'p-did' && p) h = `${phHead('Care given', 'Type it, then Add')}${fbox('did', 'did', '', 'e.g. bandaged left arm', 'Add')}${didList(p)}`;
-    if (t.s === 'p-ord' && p) h = `${phHead('Orders & results', esc(p.name))}${p.orders.length ? `<ul class="olist">${p.orders.map((o, i) => `<li class="${o.done ? 'done' : ''}"><div><b>${esc(o.what)}</b><small>${o.done ? (o.result ? 'Result: ' + esc(o.result) : 'Done') : (o.who === 'Anyone' ? 'Anyone can do it' : o.who === 'Radiology' ? 'For Radiology' : 'For a ' + esc(o.who.toLowerCase()))}</small></div>${o.done ? '' : `<button type="button" class="btn small" data-odone="${i}">Done</button>`}</li>`).join('')}</ul>` : '<p class="muted">Nothing asked for yet.</p>'}
+    if (t.s === 'p-ord' && p) h = `${phHead('Orders & results', esc(p.name))}${p.orders.length ? `<ul class="olist">${p.orders.map((o, i) => `<li class="${o.done ? 'done' : ''}"><div><b>${esc(o.what)}</b><small>${o.done ? (o.result ? 'Result: ' + esc(o.result) : 'Done') : forWho(o.who).replace(/^./, (c) => c.toUpperCase()) + (ordReq(o) ? ` · ${ordWhere(ordReq(o))}` : '')}</small></div>${o.done ? '' : ordBtns(o, i)}</li>`).join('')}</ul>` : '<p class="muted">Nothing asked for yet.</p>'}
       ${p.orders.some((o) => o.done) ? `<h4 class="ph-sub">Results</h4>${resultsBlock(p)}` : ''}
-      <button type="button" class="btn ghost" data-pgo="p-ask" data-pid="${p.id}">New order</button><button type="button" class="btn ghost" data-pgo="p-dx" data-pid="${p.id}">Diagnosis${p.diagnosis ? ': ' + esc(p.diagnosis) : ''}</button>`;
+      ${S.role === 'orders' ? '' : `<button type="button" class="btn ghost" data-pgo="p-ask" data-pid="${p.id}">New order</button><button type="button" class="btn ghost" data-pgo="p-dx" data-pid="${p.id}">Diagnosis${p.diagnosis ? ': ' + esc(p.diagnosis) : ''}</button>`}`;
     if (t.s === 'p-ask' && p) h = `${phHead('New order', 'Type what you need')}${whoPick()}${fbox('ord', 'order', '', 'e.g. blood sample', 'Ask')}`;
     if (t.s === 'p-dx' && p) h = `${phHead('Diagnosis', 'In your own words')}${dxBlock(p)}<button type="button" class="btn big ghost" data-pb>Done</button>`;
     if (t.s === 'p-req' && p) h = `${phHead('Request', esc(p.name))}${reqMenu(p)}`;
     if (t.s === 'p-leave' && p) h = `${phHead('Discharge', esc(p.name))}${nextBarHtml(p)}${leaveBody(p)}`;
     const NAV = { reception: [['desk', 'Front Desk', deskCount()]], room: [['myroom', 'My Room', mine().filter((x) => x.phase === 'assigned').length], ['board', 'Ward Board', 0]],
-      oncall: [['reqs', 'Requests', openReqCount()], ['board', 'Ward Board', 0]], road: [['road', 'Incoming', 0], ['board', 'Ward Board', 0]],
+      oncall: [['reqs', 'Requests', openReqCount()], ['board', 'Ward Board', 0]], orders: [['reqs', 'Orders', openReqCount()], ['board', 'Ward Board', 0]], road: [['road', 'Incoming', 0], ['board', 'Ward Board', 0]],
       super: [['plan', 'Floor Plan', upNext().length], ['desk', 'Front Desk', deskCount()], ['reqs', 'Requests', openReqCount()], ['board', 'Board', 0]] };
     const nav = NAV[S.role];
     return `${codeBar()}${sndStrip()}<div class="phone-ui"><div class="ph-screen">${tcBars()}${S.role === 'room' && t.s === 'myroom' ? mine().filter((x) => x.phase === 'assigned').map((x) => `<div class="gotit sticky" style="--u:${U(x.urgency).colour}"><span class="lab">${x.inRoom ? 'Waiting in your room' : 'New patient'}</span><b>${esc(x.name)}${x.age ? ', ' + x.age : ''}</b>${upill(x.urgency)}<span>${esc(x.room)} · ${esc(x.symptoms.join(', ') || 'no symptoms given')}</span><button type="button" class="btn big" data-gotit="${x.id}">Accept patient <small class="gi-t">${countdown(x.assignedAt, 60)}</small></button></div>`).join('') : ''}${S.ph.length === 1 && !(S.role === 'room' && mine().some((x) => x.phase === 'assigned')) ? `<div class="ph-role">${roleCard('small', '<button type="button" class="rc-change" data-a="changerole">Change role</button>')}</div>${pushOffer()}` : ''}${h || phHead('Not here any more', 'That patient has moved on.')}</div><nav class="ph-nav" style="grid-template-columns:repeat(${nav.length}, 1fr)">${nav.map(([k, l, n]) => `<button type="button" class="${S.ph[0].s === k ? 'on' : ''}" data-proot="${k}">${l}${n ? ` <i>${n}</i>` : ''}</button>`).join('')}</nav></div>${S.fp ? fpView() : ''}${tcSheet()}${svAlert()}${tcAlert()}`;
@@ -2166,7 +2202,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
       else base = { ...base, kind: 'place', patient: p && !p.nurse ? p.name : null, mode: bedsOf(sid).length ? null : 'move', deptOk: !roomDeptClash(sid, room), handTo: undefined };
     } else if (role === 'oncall' && p) base = { ...base, kind: 'doctor' };
     else if (canVisit(sid)) base = { ...base, kind: 'visit', reason: null, note: '' };
-    else { toast(`${who} is on ${esc(ROLE_NAME[role] || 'another role')}. Only Room staff hold beds; admins and On call doctors can be sent to visit.`); return; }
+    else { toast(`${who} is on ${esc(roleWord(sid) || 'another role')}. Only Room staff hold beds; admins and On call doctors can be sent to visit.`); return; }
     S.sv = base; svNext();
   }
   // the next question, or send it
@@ -2352,7 +2388,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     const sid = id === 'me' || String(id) === String(ME_ID) ? 'me' : String(id), x = staff(sid); if (!x) return null;
     const i = info(sid), role = sid === 'me' ? S.role : S.staffRole[sid] || null, vi = visitOf(sid), ps = sid === 'me' ? ['', 'ok'] : personStatus(sid);
     return { sid, discord_id: idOf(sid), you: sid === 'me', name: x.name, avatar_url: avatarSrc(sid, 128) || null, rank: i.rank || '', department: staffDept(sid) || '', colour: deptColour(staffDept(sid)),
-      role, role_name: ROLE_NAME[role] || (i.admin ? 'Admin on shift' : ''), beds: bedsOf(sid), where: bedsOf(sid).length ? bedsOf(sid).join(', ') : null, patients: mine(sid).length, status: ps[0], tone: ps[1],
+      role, role_name: roleWord(sid) || (i.admin ? 'Admin on shift' : ''), beds: bedsOf(sid), where: bedsOf(sid).length ? bedsOf(sid).join(', ') : null, patients: mine(sid).length, status: ps[0], tone: ps[1],
       visit: vi ? { room: vi.room, room_name: roomWord(vi.room), reason: vi.reason, note: vi.note, reason_words: vWords(vi), state: vi.state } : null,
       admin: !!i.admin, admin_kind: i.adminKind || (i.admin ? 'admin' : null), shift_started_at: i.since || null };
   }
@@ -2503,7 +2539,9 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     const p = isPhone() ? byId(top().id) : byId(S.open); if (!p) return false;
     if (kind === 'advice') { p.advice = v; return true; }   // goes out with the discharge
     if (kind === 'did') chartIt(p, 'intervention', { text: v });
-    if (kind === 'order') chartIt(p, 'order', { text: v, who: S.orderWho || 'Anyone' }, `Ordered: ${esc(v)}.`);
+    if (kind === 'lab' || kind === 'pharmacy') req.order(p, kind, v);
+    else if (kind === 'order' && isOrdDept(S.orderWho)) req.order(p, S.orderWho.toLowerCase(), v);
+    else if (kind === 'order') chartIt(p, 'order', { text: v, who: S.orderWho || 'Anyone' }, `Ordered: ${esc(v)}.`);
     if (kind === 'result') { const o = p.orders[+id.slice(3)]; if (o && o.id) touch(p).then(() => call('chart_order_done', { p_entry: o.id, p_result: v }, 'Result saved.')); }
     if (kind === 'dx') { chartIt(p, 'diagnosis', { text: v }, 'Diagnosis saved.'); S.dxEdit = false; }
     return true;
@@ -2646,11 +2684,12 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     // requests
     else if (ds.a === 'reqmenu') { S.reqMenu = !S.reqMenu; S.rq = null; }
     else if (ds.rqpick) S.rq = S.rq === ds.rqpick ? null : ds.rqpick;
+    else if (ds.ordto) S.ordTo = ds.ordto;
     else if (ds.rqmode) S.rqMode = ds.rqmode;
     else if (ds.rqgo) { req.ask(byId(+ds.rqgo), S.rq, ($('#rq-note') || {}).value, S.rq === 'surgery' ? S.rqMode : undefined); S.reqMenu = false; S.rq = null; if (isPhone()) back(); }
     else if (ds.rqcode) { req.ask(byId(+ds.rqcode), 'code'); if (isPhone()) back(); }
     else if (ds.codeclear) call('chart_code_clear', { p_case: +ds.codeclear }, 'Code Blue cleared.');
-    else if (ds.accept) { const r = reqById(ds.accept); if (r) req.accept(r).then((ok) => { if (ok) { openP(r.pid); render(); } }); }
+    else if (ds.accept) { const r = reqById(ds.accept); if (r) req.accept(r).then((ok) => { if (ok) { if (isOrd(r)) { if (isPhone()) home(); else { S.open = null; S.sec = 'reqs'; } } else openP(r.pid); render(); } }); }
     else if (ds.here) req.here(reqById(ds.here));
     else if (ds.transfer) req.transfer(reqById(ds.transfer));
     else if (ds.rqdone) req.done(reqById(ds.rqdone));
@@ -2725,7 +2764,7 @@ ${nextBarHtml(p)}${S.pd && S.pd.pid === p.id ? pdPanel() : ''}
     else if (ds.ddept) S.draft.teams = toggleTeam(S.draft.teams || [], ds.ddept);
     else if (ds.cdeptp) S.cdept[+ds.cdeptp] = toggleTeam(S.cdept[+ds.cdeptp] || [], ds.v);
     else if (ds.fbadd || ds.fbpick) { const id = ds.fbadd || ds.fbpick, inp = $('#fb-' + CSS.escape(id)); const val = ds.fbpick ? ds.fbval : (inp && inp.value);
-      if (fbSave(id, inp ? inp.dataset.fbkind : '', val)) { (S.fb || (S.fb = {}))[id] = ''; if (isPhone() && (id === 'ord' || id === 'dx')) back(); } }
+      if (fbSave(id, inp ? inp.dataset.fbkind : '', val)) { (S.fb || (S.fb = {}))[id] = ''; if (isPhone() && ['ord', 'dx', 'lab', 'pharmacy'].includes(id)) back(); } }
     else if (ds.dsymrm) S.draft.symptoms.splice(+ds.dsymrm, 1);
     else if (ds.npcsymrm && S.npc) S.npc.symptoms.splice(+ds.npcsymrm, 1);
     else if (ds.symadd) { S.symEdit = +ds.symadd; }
