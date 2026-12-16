@@ -3,6 +3,16 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.65.0 (2026-12-16)
+
+**New:**
+- **Lock single course steps.** Whoever edits or assesses a department's courses can lock any step (PowerPoints, quizzes, checklists, practicals), or all of them at once, then unlock each one after it has been presented. It applies straight away, with no republishing. They can still open a locked step to present it. Everyone else sees only its name until it's unlocked.
+
+**Changed:**
+- Long step names are no longer cut off in the course editor.
+
+Database change: yes (0122). The bot has no changes apart from its version number.
+
 ## 0.64.1 (2026-12-16)
 
 **Changed:**

@@ -304,10 +304,23 @@ const crIsDone = (c, it) => (it.kind === 'quiz' ? (c.attempts || []).some((a) =>
   : it.kind === 'eval' ? (c.evaluations || []).some((e) => e.item_id === it.id && e.passed) : (c.done || []).includes(it.id));
 // A step set to "Opens once every step before it is done" (after_all, 0111) stays shut until then. The database checks it too.
 const crWaiting = (c, it) => { if (!it.after_all || !c.mine) return false; const all = crItems(c); return all.slice(0, all.findIndex((x) => x.id === it.id)).some((x) => !crIsDone(c, x)); };
+// Step locks (0122): whoever can edit or assess the course locks single steps, e.g. while the PowerPoints are presented in a
+// voice channel, then unlocks them for revision. It's live, with no republishing. The database sends other people only a
+// locked step's title. crLockSw is the switch; crSetLocks saves and returns the ids that are locked now.
+const crStaff = (c) => !!(c.can_edit || c.can_assess);
+const crLockSw = (id, title, on) => `<button type="button" class="cr-lk${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" data-lk="${esc(id)}" aria-label="Lock ${esc(title || 'this step')}"><i class="cr-lk-ico" aria-hidden="true"></i><span class="cr-lk-t">${on ? 'Locked' : 'Open'}</span><i class="cr-lk-sw" aria-hidden="true"></i></button>`;
+const crLockAllBtn = (n, total) => (total ? `<button type="button" class="ghost small-btn" data-lkall="${n < total ? 1 : 0}">${n < total ? 'Lock All' : 'Unlock All'}</button>` : '');
+async function crSetLocks(cid, ids, on) {
+  const { data, error } = await sb.rpc('course_set_locks', { cid, iids: ids, locked: on });
+  if (error) throw error;
+  return new Set(data || []);
+}
+const crApplyLocks = (c, set) => crItems(c).forEach((i) => { if (set.has(i.id)) i.step_locked = true; else delete i.step_locked; });
 async function crCourse(el, dept, cid, stepId) {
   await crLoadRanks(dept);
   const { data: c, error } = await sb.rpc('course_view', { cid });
   if (error || !c) { el.innerHTML = `<button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>${crMine ? 'My courses' : 'Courses'}</button><div class="card"><p class="muted small">This course isn’t available to you.</p></div>`; el.querySelector('#cr-back').onclick = () => crGrid(el, dept); return; }
+  c._at = Date.now();
   if (stepId && !c.lock) { const it = crItems(c).find((x) => x.id === stepId); if (it) return crStep(el, dept, c, it); }
   crSetHash(crRoute(dept, cid));
   const staff = c.can_edit || c.can_assess;
@@ -316,7 +329,7 @@ async function crCourse(el, dept, cid, stepId) {
   const heldQuiz = (id) => (c.attempts || []).some((a) => a.item_id === id && a.status === 'marking');
   const evalOf = (id) => crLastEval(c.evaluations, id);
   const isDone = (it) => (it.kind === 'quiz' ? passedQuiz(it.id) : it.kind === 'eval' ? !!evalOf(it.id)?.passed : done.has(it.id));
-  const next = !c.lock && c.mine ? crItems(c).find((it) => !isDone(it)) : null;
+  const next = !c.lock && c.mine ? crItems(c).find((it) => !isDone(it) && (staff || !it.step_locked)) : null;
   const due = c.due_at ? new Date(c.due_at) : null;
   let tab = 'contents';
   el.innerHTML = `
@@ -345,17 +358,19 @@ async function crCourse(el, dept, cid, stepId) {
   const pane = el.querySelector('#cr-pane');
   function drawContents() {
     if (!c.modules) { pane.innerHTML = `<div class="card"><p class="muted small">${c.lock === 'date' ? `This course opens on ${esc(crDate(c.opens_at))}.` : `Finish ${esc(c.prereq?.title || 'the course before')} first.`}</p></div>`; return; }
-    pane.innerHTML = `<div class="cr-mods">${c.modules.map((m, mi) => {
+    const every = crItems(c), nLocked = every.filter((i) => i.step_locked).length;
+    const shut = new Set([...pane.querySelectorAll('.cr-mod')].flatMap((d, k) => (d.open ? [] : [k]))), drawn = !!pane.querySelector('.cr-mod');   // keep modules as they were
+    pane.innerHTML = `${staff && every.length ? `<div class="cr-lkbar"><span class="muted small">${nLocked} of ${every.length} steps locked</span>${crLockAllBtn(nLocked, every.length)}</div><p class="error" id="cr-lkerr" hidden></p>` : ''}<div class="cr-mods">${c.modules.map((m, mi) => {
       const items = m.items || [], nDone = items.filter(isDone).length, all = items.length && nDone === items.length;
-      return `<details class="cr-mod${all ? ' done' : ''}"${all && c.mine ? '' : ' open'}>
+      return `<details class="cr-mod${all ? ' done' : ''}"${(drawn ? shut.has(mi) : all && c.mine) ? '' : ' open'}>
         <summary class="cr-mod-h">${all ? '<span class="cr-tick" aria-hidden="true">✓</span>' : ''}<span>${mi + 1}. ${esc(m.title)}</span><span class="cr-mod-n">${c.mine ? `${nDone} of ${items.length} done` : `${items.length} steps`}</span></summary>
         <div class="cr-items">${items.map((it) => {
           const d = isDone(it), held = it.kind === 'quiz' && heldQuiz(it.id), ev = it.kind === 'eval' ? evalOf(it.id) : null;
-          return `<button type="button" class="cr-item${next && next.id === it.id ? ' now' : ''}" data-step="${esc(it.id)}"${c.lock && !staff ? ' disabled' : ''}>
+          return `<div class="cr-row${it.step_locked ? ' lk' : ''}"><button type="button" class="cr-item${next && next.id === it.id ? ' now' : ''}" data-step="${esc(it.id)}"${c.lock && !staff ? ' disabled' : ''}>
             <span class="cr-ico${d ? ' done' : ''}" aria-hidden="true">${d ? '✓' : esc(CR_ICON[it.kind] || '•')}</span>
-            <span class="cr-item-main"><span class="cr-item-t">${esc(it.title)}</span><span class="cr-item-s">${esc(crStepNote(it))}</span></span>
-            <span class="cr-item-r">${d ? '<span class="cr-pill done">Done</span>' : crWaiting(c, it) ? '<span class="cr-pill soon">Locked</span>' : held ? '<span class="cr-pill due">Submitted</span>' : ev ? '<span class="cr-pill due">Not passed yet</span>' : ''}</span>
-          </button>`;
+            <span class="cr-item-main"><span class="cr-item-t">${esc(it.title)}</span><span class="cr-item-s">${esc(it.step_locked && !staff ? CR_KINDS[it.kind] || '' : crStepNote(it))}</span></span>
+            <span class="cr-item-r">${it.step_locked && !staff ? '<span class="cr-pill soon">Locked</span>' : d ? '<span class="cr-pill done">Done</span>' : crWaiting(c, it) ? '<span class="cr-pill soon">Locked</span>' : held ? '<span class="cr-pill due">Submitted</span>' : ev ? '<span class="cr-pill due">Not passed yet</span>' : ''}</span>
+          </button>${staff ? crLockSw(it.id, it.title, it.step_locked) : ''}</div>`;
         }).join('') || '<p class="muted small cr-empty">No steps yet.</p>'}</div>
       </details>`;
     }).join('')}</div>`;
@@ -385,6 +400,17 @@ async function crCourse(el, dept, cid, stepId) {
   el.onclick = async (e) => {
     const t = e.target.closest('[data-ctab]');
     if (t) { tab = t.dataset.ctab; el.querySelectorAll('[data-ctab]').forEach((x) => x.setAttribute('aria-selected', String(x === t))); return tab === 'progress' ? drawProgress() : drawContents(); }
+    const lk = e.target.closest('[data-lk], [data-lkall]');
+    if (lk) {
+      const one = lk.dataset.lk, on = one ? lk.getAttribute('aria-checked') !== 'true' : lk.dataset.lkall === '1';
+      lk.disabled = true;
+      try { crApplyLocks(c, await crSetLocks(cid, one ? [one] : crItems(c).map((x) => x.id), on)); } catch (er) {
+        lk.disabled = false; const p = pane.querySelector('#cr-lkerr'); if (p) { p.textContent = er.message; p.hidden = false; } return; }
+      if (tab !== 'contents' || !pane.isConnected) return;
+      drawContents();
+      pane.querySelector(one ? `[data-lk="${CSS.escape(one)}"]` : '[data-lkall]')?.focus({ preventScroll: true });
+      return;
+    }
     if (e.target.closest('#cr-edit')) return crEditor(el, dept, cid);
     if (e.target.closest('#cr-assign, [data-assign]')) return crAssignDialog(c, dept, () => { if (tab === 'progress') drawProgress(); });
     const un = e.target.closest('[data-unassign]');
@@ -422,13 +448,20 @@ function crStepNote(it) {
 }
 
 // ---------- one step ----------
-async function crStep(el, dept, c, it) {
+async function crStep(el, dept, c, it, fresh = false) {
+  const staff = crStaff(c);
+  // Locks change while the page is open, so ask again before opening a step (not straight after loading the course).
+  if (!staff && (fresh || it.step_locked || Date.now() - (c._at || 0) > 5000)) {
+    const { data: v } = await sb.rpc('course_view', { cid: c.id }).then((r) => r, () => ({}));
+    if (v) { Object.assign(c, v, { _at: Date.now() }); it = crItems(c).find((x) => x.id === it.id) || it; }
+  }
   crSetHash(crRoute(dept, c.id + '/' + it.id));
   const all = crItems(c), idx = all.findIndex((x) => x.id === it.id), nxt = all[idx + 1];
   const done = (c.done || []).includes(it.id);
   el.innerHTML = `
     <div class="cr-step-top"><button type="button" class="back inline-back" id="cr-back"><span class="back-ico" aria-hidden="true"></span>${esc(c.title)}</button>
-      <span class="muted small">Step ${idx + 1} of ${all.length}</span></div>
+      <span class="cr-step-n"><span class="muted small">Step ${idx + 1} of ${all.length}</span>${staff ? crLockSw(it.id, it.title, it.step_locked) : ''}</span></div>
+    <p class="error" id="cr-lkerr" hidden></p>
     <section class="card cr-step"><h2 class="cr-step-h">${esc(it.title)}</h2><div id="cr-body"></div>
       <div class="cr-step-foot"><span id="cr-done-flag" class="cr-pill done"${done ? '' : ' hidden'}>Done</span><span class="sp"></span>
         <button type="button" class="ghost" id="cr-finish" hidden>I’ve finished</button>
@@ -448,6 +481,19 @@ async function crStep(el, dept, c, it) {
   const finishBtn = () => { const b = el.querySelector('#cr-finish'); if (c.mine && !marked) { b.hidden = false; b.onclick = markDone; } };
   el.querySelector('#cr-back').onclick = () => crCourse(el, dept, c.id, '');
   const nb = el.querySelector('#cr-next'); if (nb) nb.onclick = () => crStep(el, dept, c, nxt);
+  const top = el.querySelector('.cr-step-n');
+  if (staff) top.onclick = async (e) => {
+    const b = e.target.closest('[data-lk]'); if (!b) return;
+    e.stopPropagation(); b.disabled = true;
+    const p = el.querySelector('#cr-lkerr'); p.hidden = true;
+    try { crApplyLocks(c, await crSetLocks(c.id, [it.id], !it.step_locked)); } catch (er) { b.disabled = false; p.textContent = er.message; p.hidden = false; return; }
+    b.outerHTML = crLockSw(it.id, it.title, it.step_locked); top.querySelector('[data-lk]').focus({ preventScroll: true });
+  };
+  if (it.step_locked && !staff) {
+    body.innerHTML = `<div class="cr-shut"><i class="cr-lk-ico" aria-hidden="true"></i><strong>This step is locked</strong><span class="muted">It opens when the person running your course unlocks it.</span><button type="button" class="ghost" id="cr-again">Check again</button></div>`;
+    body.querySelector('#cr-again').onclick = (e) => { e.target.disabled = true; crStep(el, dept, c, it, true); };
+    return;
+  }
   if (crWaiting(c, it)) { body.innerHTML = '<p class="muted">This opens once every step before it is done.</p>'; return; }
   if (it.kind === 'checklist') {
     // Checklist (0.59.0): things to do away from the website, such as shadowing. Ticks are kept on this device; the step
@@ -1275,7 +1321,7 @@ async function crManage(el, dept) {
 async function crEditor(el, dept, cid) {
   crSetHash(crRoute(dept, 'edit/' + cid));
   el.innerHTML = '<div class="card"><p class="muted small">Opening the course…</p></div>';
-  const [{ data: d, error }, ranks] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept), crLibLoad()]);
+  const [{ data: d, error }, ranks, , lockRes] = await Promise.all([sb.rpc('course_admin_get', { cid }), crLoadRanks(dept), crLibLoad(), sb.rpc('course_locks', { cid }).then((r) => r, () => ({}))]);
   if (error || !d) { el.innerHTML = ''; return liveError(el, error || { message: 'This course no longer exists.' }); }
   const lkey = 'cbh-coursedraft-' + cid;
   let draft = JSON.parse(JSON.stringify(d.draft || d.content || {}));
@@ -1284,6 +1330,7 @@ async function crEditor(el, dept, cid) {
   if (local && local.at && (!d.draft_saved_at || new Date(local.at) > new Date(d.draft_saved_at))) { draft = local.draft; dirty = true; }
   draft.modules = draft.modules || [];
   let open = null;   // the step being edited: "m:i"
+  let locks = new Set(lockRes.data || []);   // locked steps (0122): saved at once, not part of the draft
   el.innerHTML = `
     <div class="bd-top"><button type="button" class="back inline-back" id="ce-back"><span class="back-ico" aria-hidden="true"></span>Courses</button>
       <span class="bd-saved" id="ce-saved" aria-live="polite"></span>
@@ -1293,6 +1340,7 @@ async function crEditor(el, dept, cid) {
       <div class="app-col">
         <section class="card bd-title"><input id="ce-t" class="bd-t" maxlength="100" placeholder="Course name" aria-label="Course name">
           <textarea id="ce-d" class="bd-d" rows="2" maxlength="1000" placeholder="What this course covers (optional)" aria-label="Description"></textarea></section>
+        <div id="ce-locks"></div>
         <div id="ce-mods" class="ce-mods"></div>
         <button type="button" class="ghost small-btn" id="ce-addmod">+ Module</button>
       </div>
@@ -1321,11 +1369,14 @@ async function crEditor(el, dept, cid) {
     $e('#ce-sw').querySelectorAll('[data-col]').forEach((b) => b.classList.toggle('on', (draft.color || '#2ED3C6').toLowerCase() === b.dataset.col.toLowerCase()));
   }
   function drawMods() {
+    const every = crItems(draft), nLocked = every.filter((i) => locks.has(i.id)).length;
+    $e('#ce-locks').innerHTML = every.length ? `<div class="cr-lkbar"><span class="muted small">${nLocked} of ${every.length} steps locked</span>${crLockAllBtn(nLocked, every.length)}</div>` : '';
     $e('#ce-mods').innerHTML = draft.modules.map((m, mi) => `<section class="card ce-mod" data-m="${mi}">
       <div class="ce-mod-h"><input class="ce-mt" maxlength="120" value="${esc(m.title)}" placeholder="Module title" aria-label="Module title">
         <span class="bd-btns"><button type="button" data-mup="${mi}"${mi ? '' : ' disabled'} aria-label="Move module up">↑</button><button type="button" data-mrm="${mi}" aria-label="Remove module">×</button></span></div>
       <div class="ce-items">${(m.items || []).map((it, ii) => `<div class="ce-item${open === mi + ':' + ii ? ' open' : ''}" data-i="${mi}:${ii}">
         <button type="button" class="ce-item-h" data-toggle="${mi}:${ii}"><span class="cr-ico" aria-hidden="true">${esc(CR_ICON[it.kind])}</span><span class="ce-item-t">${esc(it.title || 'Untitled')}</span><span class="muted small">${esc(CR_KINDS[it.kind])}</span></button>
+        ${crLockSw(it.id, it.title, locks.has(it.id))}
         <span class="bd-btns"><button type="button" data-up="${mi}:${ii}"${ii ? '' : ' disabled'} aria-label="Move up">↑</button><button type="button" data-dn="${mi}:${ii}"${ii < m.items.length - 1 ? '' : ' disabled'} aria-label="Move down">↓</button><button type="button" data-rm="${mi}:${ii}" aria-label="Remove step">×</button></span>
         ${open === mi + ':' + ii ? `<div class="ce-item-body">${crItemEditor(it)}</div>` : ''}
       </div>`).join('') || '<p class="muted small">No steps yet.</p>'}</div>
@@ -1379,6 +1430,12 @@ async function crEditor(el, dept, cid) {
     const t = e.target.closest('button'); if (!t) return;
     const ds = t.dataset;
     if (t.id === 'ce-back') { await flush(); return crGrid(el, dept); }
+    if (ds.lk || ds.lkall) {
+      const on = ds.lk ? !locks.has(ds.lk) : ds.lkall === '1', er = $e('#ce-err'); er.hidden = true; t.disabled = true;
+      await flush();   // a step added a moment ago has to be saved before it can be locked
+      try { locks = await crSetLocks(cid, ds.lk ? [ds.lk] : crItems(draft).map((x) => x.id), on); } catch (x) { er.textContent = x.message; er.hidden = false; }
+      return drawMods();
+    }
     if (ds.col) { draft.color = ds.col; fillSide(); return changed(); }
     if (t.id === 'ce-addmod') { draft.modules.push({ id: crUid('m'), title: `Module ${draft.modules.length + 1}`, items: [] }); drawMods(); return changed(); }
     if (ds.mup) { const i = +ds.mup; [draft.modules[i - 1], draft.modules[i]] = [draft.modules[i], draft.modules[i - 1]]; drawMods(); return changed(); }

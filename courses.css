@@ -140,10 +140,11 @@ a.cr-block { text-decoration: none; }
 .ce-mod-h { display: flex; gap: 8px; align-items: center; }
 .ce-mt { flex: 1; min-width: 0; font: inherit; font-weight: 700; font-size: 15px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .ce-items { display: grid; gap: 6px; }
-.ce-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: #fff; }
+.ce-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: #fff; }
 .ce-item.open { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(58, 130, 208, .12); }
 .ce-item-h { display: flex; align-items: center; gap: 10px; min-width: 0; font: inherit; color: inherit; background: none; border: 0; padding: 2px; cursor: pointer; text-align: left; }
-.ce-item-t { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-item-t { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: break-word; }
+.ce-item-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; } .ce-item-h .cr-ico { grid-row: 1 / span 2; } .ce-item-h .muted { margin: 0; }
 .ce-item-body { grid-column: 1 / -1; display: grid; gap: 10px; padding: 6px 4px 4px; border-top: 1px solid var(--line); }
 .ce-item-body .f input:not([type=checkbox]):not([type=file]), .ce-item-body .f select, .ce-item-body textarea { font: inherit; font-weight: 400; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; }
 .ce-row { display: flex; gap: 8px; align-items: center; }
@@ -535,3 +536,28 @@ body.vw-lock { overflow: hidden; }
 .cr-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--teal-ink); flex: none; }
 .cr-check input:checked + span { color: var(--muted); }
 .cr-check label:has(input:checked) { background: var(--teal-wash); border-color: rgba(46, 211, 198, .55); }
+
+/* step locks (0122): a switch beside each step for whoever runs the course */
+.cr-row { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.cr-row:first-child { border-top: 0; }
+.cr-row .cr-item { flex: 1; min-width: 0; border-top: 0; }
+.cr-row .cr-lk { margin-right: 14px; }
+.cr-lk { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; flex: none; }
+.cr-lk:hover { background: var(--raised); }
+.cr-lk:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.cr-lk:disabled { opacity: .55; cursor: default; }
+.cr-lk.on { color: var(--text); }
+.cr-lk-t { min-width: 48px; text-align: right; }
+.cr-lk-ico { width: 14px; height: 14px; flex: none; background: currentColor; -webkit-mask: url('assets/icons/lock.png') center / contain no-repeat; mask: url('assets/icons/lock.png') center / contain no-repeat; }
+.cr-lk:not(.on) .cr-lk-ico { display: none; }
+.cr-lk-sw { position: relative; width: 34px; height: 20px; border-radius: 999px; background: #c3cfe0; flex: none; transition: background .15s; }
+.cr-lk-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.cr-lk.on .cr-lk-sw { background: #0B1E4A; }
+.cr-lk.on .cr-lk-sw::after { transform: translateX(14px); }
+.cr-lkbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 10px; }
+.cr-step-n { display: inline-flex; align-items: center; gap: 10px; }
+.cr-shut { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; }
+.cr-shut .cr-lk-ico { width: 30px; height: 30px; background: var(--blue-deep); }
+@media (max-width: 560px) { .cr-row .cr-lk { margin-right: 6px; } .cr-row .cr-lk-t { display: none; } .cr-lk { min-height: 44px; }
+  .ce-item-h { grid-column: 1 / -1; } .ce-item .cr-lk { justify-self: start; } .ce-item .cr-lk-t { display: inline; } .ce-item .bd-btns { grid-column: 3; } }
+@media (prefers-reduced-motion: reduce) { .cr-lk-sw, .cr-lk-sw::after { transition: none; } }
