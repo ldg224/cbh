@@ -3,6 +3,19 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.64.0 (2026-12-16)
+
+**New:**
+- **Lab and Pharmacy departments.** Each has a Director, a Lab Technician or Pharmacist rank, and a Trainee rank, with its own page, shifts, team tickets, Discord channels and an application form that starts closed. Announcements can be posted in their channels.
+
+**Changed:**
+- **Hospital Director is now Hospital Owner.** Same role, same access. "Director" now only means a department's Director.
+- **Paramedicine has three ranks:** Director, Paramedic and Junior Paramedic. Paramedic Supervisor, Critical Care Paramedic and Paramedic Intern are gone.
+- **Surgical has four ranks:** Y1 Surgical Assistant, Y2 Surgical Resident, Y3 Attending Surgeon and the Director. Chief Resident and Surgical Technician are gone.
+- The Paramedicine and Surgical application forms now give Junior Paramedic and Surgical Assistant.
+
+Database change: yes (0121). The bot needs its new files and a restart.
+
 ## 0.63.0 (2026-12-16)
 
 **New:**

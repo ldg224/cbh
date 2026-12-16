@@ -100,6 +100,16 @@
         "commonName": "megaphone",
         "use": "Announcements"
       },
+      "microscope": {
+        "id": "9060",
+        "commonName": "microscope",
+        "use": "Lab department"
+      },
+      "pill": {
+        "id": "9537",
+        "commonName": "pill",
+        "use": "Pharmacy department"
+      },
       "picture": {
         "id": "2808",
         "commonName": "picture",

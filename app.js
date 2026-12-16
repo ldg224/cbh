@@ -33,7 +33,7 @@ let checking = false;
 const ROLE_FIELDS = 'id, name, color, position, kind, department, rank_label, rank_order, badge_color';
 
 // ---------- Exec view (0.35.0, owner) ----------
-// Owners (Hospital Director, COO) get a toggle in the top bar (desk.js). ON: the full executive view. OFF: the site is
+// Owners (Hospital Owner, COO) get a toggle in the top bar (desk.js). ON: the full executive view. OFF: the site is
 // drawn as if they were a normal member with their own ranks (only their departments, only those ranks' tabs, no
 // exec-only pages). It is a VIEW filter only: the database still lets them act as an exec. Done here, once: when the
 // toggle is off, my_access / my_perms / my_hperms are rebuilt from their own roles before setAccess(), so every page
@@ -69,7 +69,7 @@ async function asSelf(roles, acc) {
   return {
     acc: { ...acc, exec: false, admin: hperms.some((h) => ['hosp.mod', 'hosp.records', 'hosp.logs', 'hosp.incidents'].includes(h)),
       team: teams.length > 0, teams, shift_teams: teams, directs, run_sessions: hperms.includes('hosp.sessions') || directs.length > 0,
-      leads: [...new Set(ranks.filter((r) => ['Director', 'Leader', 'Year 5', 'Year 4'].includes(r.rank_label)).map((r) => r.department))] },
+      leads: [...new Set(ranks.filter((r) => ['Director', 'Leader', 'Year 5', 'Year 4'].includes(r.rank_label) || (r.department === 'Surgical' && r.rank_label === 'Year 3')).map((r) => r.department))] },
     perms, hperms,
   };
 }
@@ -133,7 +133,7 @@ function fingerprint({ me, roles, departments, session }) {
 
 // ---------- badges ----------
 // Who someone is, at a glance, from their roles (the bot labels every role; see cbh/roles.py in the bot), most
-// important first: leadership titles (Hospital Director...) > each department + its rank (Nursing Department,
+// important first: leadership titles (Hospital Owner...) > each department + its rank (Nursing Department,
 // Year 5) > Executive > Verified. Someone with none of these gets a plain "Member" badge. Only one line shows;
 // the rest go behind "+N" (fitBadges), so this order decides what people see first.
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -141,7 +141,7 @@ const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 // Badge icons (Icons8 ios_filled, see icons8.json), tinted with the role colour by CSS.
 // Leadership roles by role ID (IDs never change when a role is renamed); any other leadership role gets the star.
 const LEADERSHIP_ICON = {
-  '1464007138882883725': 'crown',      // Hospital Director
+  '1464007138882883725': 'crown',      // Hospital Owner
   '1472796994316534005': 'briefcase',  // Chief Operations Officer
   '1472811961770049657': 'conference', // Board of Directors
 };
@@ -152,6 +152,8 @@ const DEPARTMENT_ICON = {
   'Paramedicine': 'ambulance',
   'Medical': 'stethoscope',
   'Surgical': 'scalpel',
+  'Lab': 'microscope',
+  'Pharmacy': 'pill',
 };
 
 function buildBadges(roles, departments) {
@@ -314,7 +316,7 @@ function setPhoto(url) {
 }
 
 // Names are shown without emoji: Discord's colourful emoji clash with the brand, and a person's badges already
-// say who they are (e.g. the crown icon on Hospital Director). Falls back to the raw name if it was all emoji.
+// say who they are (e.g. the crown icon on Hospital Owner). Falls back to the raw name if it was all emoji.
 function cleanName(s) {
   const t = (s || '').replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '')
     .replace(/\s+/g, ' ').trim();
@@ -479,7 +481,7 @@ const AUDIENCES = [
   { id: 'everyone', label: 'Everyone' },
 ];
 // id = route (#id); hubs hold tools (#hub/tool). `photo`: a Roblox screenshot in assets/photos/ (tinted by CSS).
-// Hospital Director and Chief Operations Officer: the only roles with full access (0059).
+// Hospital Owner and Chief Operations Officer: the only roles with full access (0059).
 const OWNER_ROLES = ['1464007138882883725', '1472796994316534005'];
 // The departments: loaded from public.departments (0060) at login by loadDepartments(); this list is the fallback if the
 // table can't be read. A new department is a row in that table (plus its ranks in the bot's roles.py).
@@ -490,6 +492,8 @@ const DEPARTMENTS = [
   { id: 'community', name: 'Community Engagement', icon: 'handshake', color: '#ffaa00' },
   { id: 'medical', name: 'Medical', icon: 'stethoscope', color: '#2f7af2' },
   { id: 'surgical', name: 'Surgical', icon: 'scalpel', color: '#229147' },
+  { id: 'lab', name: 'Lab', icon: 'microscope', color: '#9aa21f' },
+  { id: 'pharmacy', name: 'Pharmacy', icon: 'pill', color: '#b87345' },
 ];
 function deptTools() {
   return DEPARTMENTS.map((d) => ({ id: d.id, title: d.name, icon: d.icon, layout: 'dept', dept: d.name, aud: 'dir:' + d.name, color: d.color }));
@@ -547,7 +551,7 @@ function setAccess(me, roles, acc) {
     setDirectorAccess(acc.directs, roles, !!acc.exec, acc.run_sessions);
     return;
   }
-  // Full access = Hospital Director and COO only (owner, 18 Nov 2026; is_exec() in 0059). Only used if my_access fails.
+  // Full access = Hospital Owner and COO only (owner, 18 Nov 2026; is_exec() in 0059). Only used if my_access fails.
   const exec = roles.some((r) => OWNER_ROLES.includes(r.id));
   const admin = exec || roles.some((r) => r.department === 'Administration');
   access = { exec, admin, staff: !!me.is_staff || admin, everyone: true };

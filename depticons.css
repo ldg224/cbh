@@ -5,6 +5,7 @@
 :root {
   --ic-administration: url('assets/icons/clipboard.png'); --ic-nursing: url('assets/icons/nurse.png'); --ic-paramedicine: url('assets/icons/ambulance.png');
   --ic-community: url('assets/icons/handshake.png'); --ic-medical: url('assets/icons/stethoscope.png'); --ic-surgical: url('assets/icons/scalpel.png');
+  --ic-lab: url('assets/icons/microscope.png'); --ic-pharmacy: url('assets/icons/pill.png');
 }
 .dg { background: linear-gradient(140deg, color-mix(in srgb, var(--c) 55%, #0b1e4a) 0%, color-mix(in srgb, var(--c) 85%, #0b1e4a) 55%, var(--c) 100%); }
 
@@ -18,6 +19,8 @@
 .ds-dept[href="#directors/community"] { --dicon: var(--ic-community); }
 .ds-dept[href="#directors/medical"] { --dicon: var(--ic-medical); }
 .ds-dept[href="#directors/surgical"] { --dicon: var(--ic-surgical); }
+.ds-dept[href="#directors/lab"] { --dicon: var(--ic-lab); }
+.ds-dept[href="#directors/pharmacy"] { --dicon: var(--ic-pharmacy); }
 
 /* ---- Chart role screen: each choice gets its icon on a gradient tile ---- */
 .chx .rc-ic { position: relative; box-shadow: 0 6px 16px rgba(11, 30, 74, .14); }
