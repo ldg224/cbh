@@ -1,19 +1,21 @@
--- 0124: My Charts, My Progress and Guides (department tabs, deptmine.js).
--- 1. Four rank permissions, set per rank in Ranks & Permissions (Directors and owners have them through has_perm):
+-- 0125: My Charts, My Progress and Guides (department tabs, deptmine.js).
+-- 1. Five rank permissions, set per rank in Ranks & Permissions (Directors and owners have them through has_perm):
 --      chart.history_view  open Chart History: every closed case in the department (members keep their own, in My Charts)
 --      progress.sign       see the team's progress and sign requirements off, for people below their own rank
 --      progress.manage     set what each rank needs
---      guides.manage       add, edit and delete guides
+--      guides.manage       add, edit and delete guides and notes
+--      forum.manage        choose the best answer and delete anyone's questions and answers
 -- 2. My Charts: the caller's own closed cases in any department, with private stars.
 -- 3. Progress: what each rank needs, counted by the website or signed off by a senior. It never changes anyone's rank.
--- 4. Guides: how-tos, example patients and what each rank can do.
+-- 4. Guides: notes, how-tos, example patients and what each rank can do.
+-- 5. Questions: a forum for each department; the bot posts new questions in the department's chat.
 -- Warnings stay private: someone who can't see Records gets 'private' instead of whether a member has one.
 
 -- ---------- 1. permissions ----------
 alter table public.rank_permissions drop constraint if exists rank_permissions_perm_check;
 alter table public.rank_permissions add constraint rank_permissions_perm_check check (perm in ('dept.view', 'activity.view', 'members.edit', 'history.view',
   'meetings.manage', 'meetings.attendance', 'applications.review', 'applications.settings', 'courses.manage', 'courses.assess', 'posts.manage',
-  'chart.history_edit', 'chart.history_view', 'progress.sign', 'progress.manage', 'guides.manage'));
+  'chart.history_edit', 'chart.history_view', 'progress.sign', 'progress.manage', 'guides.manage', 'forum.manage'));
 
 create or replace function public.my_perms() returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -24,7 +26,7 @@ language sql stable security definer set search_path = '' as $$
       cross join (values ('dept.view'), ('activity.view'), ('members.edit'), ('history.view'), ('meetings.manage'),
                          ('meetings.attendance'), ('applications.review'), ('applications.settings'), ('courses.manage'),
                          ('courses.assess'), ('posts.manage'), ('chart.history_edit'), ('chart.history_view'),
-                         ('progress.sign'), ('progress.manage'), ('guides.manage')) pp(perm)
+                         ('progress.sign'), ('progress.manage'), ('guides.manage'), ('forum.manage')) pp(perm)
       where public.has_perm(pp.perm, dd.department)
     ) x group by x.department
   ) d
@@ -35,7 +37,7 @@ insert into public.rank_permissions (role_id, perm)
 select r.id, 'chart.history_view' from public.roles r where r.kind = 'rank'
   and ((r.department in ('Nursing', 'Medical') and r.rank_label in ('Year 4', 'Year 5')) or (r.department = 'Surgical' and r.rank_label = 'Year 3'))
 union all
-select r.id, 'progress.sign' from public.roles r where r.kind = 'rank'
+select r.id, p.perm from public.roles r cross join (values ('progress.sign'), ('forum.manage')) p(perm) where r.kind = 'rank'
   and ((r.department in ('Nursing', 'Medical') and r.rank_label in ('Year 3', 'Year 4', 'Year 5')) or (r.department = 'Surgical' and r.rank_label = 'Year 3')
     or (r.department in ('Paramedicine', 'Lab', 'Pharmacy') and r.rank_label = 'Year 2') or (r.department in ('Administration', 'Community Engagement') and r.rank_label = 'Leader'))
 on conflict do nothing;
@@ -86,7 +88,7 @@ create index if not exists progress_signs_who on public.progress_signs (discord_
 create table if not exists public.dept_guides (
   id         bigint generated always as identity primary key,
   department text not null references public.departments (name) on update cascade on delete cascade,
-  section    text not null check (section in ('How To', 'Example Patients')),
+  section    text not null check (section in ('Notes', 'How To', 'Example Patients')),
   title      text not null check (char_length(btrim(title)) between 1 and 80),
   sub        text check (char_length(sub) <= 120),
   steps      text[] not null check (cardinality(steps) between 1 and 30),
@@ -306,7 +308,7 @@ begin
   if public.my_discord_id() is null or not public.has_perm('guides.manage', p_department) then raise exception 'You can''t change guides in %.', p_department; end if;
   if char_length(t) not between 1 and 80 then raise exception 'Give the guide a title of up to 80 characters.'; end if;
   if cardinality(s) = 0 then raise exception 'Add at least one step.'; end if;
-  if coalesce(p->>'section', '') not in ('How To', 'Example Patients') then raise exception 'Choose a section.'; end if;
+  if coalesce(p->>'section', '') not in ('Notes', 'How To', 'Example Patients') then raise exception 'Choose a section.'; end if;
   if char_length(p->>'sub') > 120 or char_length(p->>'avoid') > 200 then raise exception 'One of those boxes is too long.'; end if;
   if nullif(p->>'id', '') is null then
     if (select count(*) from public.dept_guides x where x.department = p_department) >= 100 then raise exception 'A department can have up to 100 guides.'; end if;
@@ -342,16 +344,148 @@ begin
   return true;
 end $$;
 
+-- ---------- 5. Questions: a forum for each department ----------
+-- New questions are posted in the department's chat (departments.team_channel_id) by the bot (cogs/forum.py): post_dirty
+-- and post_rev are the department_posts pattern (0078). Deleting a question deletes its post.
+create table if not exists public.forum_questions (
+  id          bigint generated always as identity primary key,
+  department  text not null references public.departments (name) on update cascade on delete cascade,
+  title       text not null check (char_length(title) between 1 and 120),
+  body        text not null default '' check (char_length(body) <= 2000),
+  author_id   text not null, author_name text not null,
+  best_id     bigint,
+  created_at  timestamptz not null default now(), edited_at timestamptz,
+  deleted_at  timestamptz, deleted_by text,
+  post_dirty  boolean not null default true, post_rev integer not null default 0, discord_message_id text);
+create index if not exists forum_questions_dept on public.forum_questions (department, created_at desc) where deleted_at is null;
+create index if not exists forum_questions_dirty on public.forum_questions (id) where post_dirty;
+create table if not exists public.forum_answers (
+  id          bigint generated always as identity primary key,
+  question_id bigint not null references public.forum_questions (id) on delete cascade,
+  body        text not null check (char_length(body) between 1 and 2000),
+  author_id   text not null, author_name text not null,
+  created_at  timestamptz not null default now(), edited_at timestamptz,
+  deleted_at  timestamptz, deleted_by text);
+create index if not exists forum_answers_q on public.forum_answers (question_id, id) where deleted_at is null;
+alter table public.forum_questions enable row level security;
+alter table public.forum_answers enable row level security;
+revoke all on public.forum_questions, public.forum_answers from public, anon, authenticated;
+grant all on public.forum_questions, public.forum_answers to service_role;
+drop trigger if exists zz_bot_ping on public.forum_questions;
+create trigger zz_bot_ping after insert or update on public.forum_questions for each statement execute function public.bot_ping_trigger();
+
+create or replace function public.forum_member(p_department text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.my_discord_id() is not null and (public.in_dept(p_department) or public.has_perm('dept.view', p_department) or public.has_perm('forum.manage', p_department))
+$$;
+
+create or replace function public.forum_list(p_department text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.forum_member(p_department) then raise exception 'You''re not in %.', p_department; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'title', q.title, 'body', q.body, 'author_name', public.member_display_name(q.author_id), 'mine', q.author_id = public.my_discord_id(),
+      'created_at', q.created_at, 'answered', q.best_id is not null, 'answers', (select count(*) from public.forum_answers a where a.question_id = q.id and a.deleted_at is null)) order by q.created_at desc, q.id desc), '[]')
+    from (select * from public.forum_questions x where x.department = p_department and x.deleted_at is null order by x.created_at desc, x.id desc limit 200) q);
+end $$;
+
+create or replace function public.forum_question(p_id bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare q public.forum_questions; me text := public.my_discord_id(); boss boolean;
+begin
+  select * into q from public.forum_questions x where x.id = p_id and x.deleted_at is null;
+  if q.id is null or not public.forum_member(q.department) then raise exception 'That question isn''t here. It may have been deleted.'; end if;
+  boss := public.has_perm('forum.manage', q.department);
+  return jsonb_build_object('id', q.id, 'department', q.department, 'title', q.title, 'body', q.body, 'author_id', q.author_id, 'author_name', public.member_display_name(q.author_id),
+    'avatar_url', (select m.avatar_url from public.members m where m.discord_id = q.author_id), 'created_at', q.created_at, 'edited', q.edited_at is not null, 'best_id', q.best_id,
+    'can_edit', q.author_id = me, 'can_delete', q.author_id = me or boss, 'can_best', q.author_id = me or boss,
+    'answers', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'body', a.body, 'author_id', a.author_id, 'author_name', public.member_display_name(a.author_id),
+        'avatar_url', m.avatar_url, 'rank', (select r.rank_label from public.roles r where r.id = any (m.role_ids) and r.kind = 'rank' and r.department = q.department order by r.rank_order desc limit 1),
+        'created_at', a.created_at, 'edited', a.edited_at is not null, 'can_edit', a.author_id = me, 'can_delete', a.author_id = me or boss) order by (a.id = q.best_id) desc nulls last, a.id), '[]')
+      from public.forum_answers a left join public.members m on m.discord_id = a.author_id where a.question_id = q.id and a.deleted_at is null));
+end $$;
+
+-- Ask (p_id null) or edit your own question. Returns its id.
+create or replace function public.forum_ask(p_department text, p_id bigint, p_title text, p_body text) returns bigint
+language plpgsql volatile security definer set search_path = '' as $$
+declare me text := public.my_discord_id(); t text := btrim(regexp_replace(coalesce(p_title, ''), '\s+', ' ', 'g')); b text := btrim(coalesce(p_body, '')); out bigint;
+begin
+  if not public.forum_member(p_department) then raise exception 'You''re not in %.', p_department; end if;
+  if char_length(t) not between 1 and 120 then raise exception 'Write your question in up to 120 characters.'; end if;
+  if char_length(b) > 2000 then raise exception 'Keep the details under 2,000 characters.'; end if;
+  if p_id is null then
+    perform pg_advisory_xact_lock(hashtext('forum:' || me));
+    if (select count(*) from public.forum_questions q where q.author_id = me and q.created_at > now() - interval '1 hour') >= 5 then
+      raise exception 'You can ask 5 questions an hour. Try again a little later.'; end if;
+    insert into public.forum_questions (department, title, body, author_id, author_name) values (p_department, t, b, me, public.member_display_name(me)) returning id into out;
+  else
+    update public.forum_questions q set title = t, body = b, edited_at = now(), post_dirty = true, post_rev = q.post_rev + 1
+    where q.id = p_id and q.department = p_department and q.author_id = me and q.deleted_at is null returning q.id into out;
+    if out is null then raise exception 'You can only edit your own questions.'; end if;
+  end if;
+  return out;
+end $$;
+
+create or replace function public.forum_answer(p_question bigint, p_id bigint, p_body text) returns bigint
+language plpgsql volatile security definer set search_path = '' as $$
+declare me text := public.my_discord_id(); b text := btrim(coalesce(p_body, '')); d text; out bigint;
+begin
+  select q.department into d from public.forum_questions q where q.id = p_question and q.deleted_at is null;
+  if d is null or not public.forum_member(d) then raise exception 'That question isn''t here. It may have been deleted.'; end if;
+  if char_length(b) not between 1 and 2000 then raise exception 'Write an answer of up to 2,000 characters.'; end if;
+  if p_id is null then
+    perform pg_advisory_xact_lock(hashtext('forum:' || me));
+    if (select count(*) from public.forum_answers a where a.author_id = me and a.created_at > now() - interval '1 hour') >= 40 then raise exception 'That''s a lot of answers in an hour. Try again a little later.'; end if;
+    insert into public.forum_answers (question_id, body, author_id, author_name) values (p_question, b, me, public.member_display_name(me)) returning id into out;
+  else
+    update public.forum_answers a set body = b, edited_at = now() where a.id = p_id and a.question_id = p_question and a.author_id = me and a.deleted_at is null returning a.id into out;
+    if out is null then raise exception 'You can only edit your own answers.'; end if;
+  end if;
+  return out;
+end $$;
+
+-- Mark the best answer (null takes the mark off): the person who asked, or someone who looks after questions.
+create or replace function public.forum_best(p_question bigint, p_answer bigint) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare q public.forum_questions; me text := public.my_discord_id();
+begin
+  select * into q from public.forum_questions x where x.id = p_question and x.deleted_at is null for update;
+  if q.id is null or not public.forum_member(q.department) then raise exception 'That question isn''t here. It may have been deleted.'; end if;
+  if q.author_id <> me and not public.has_perm('forum.manage', q.department) then raise exception 'Only the person who asked, or a senior, can choose the best answer.'; end if;
+  if p_answer is not null and not exists (select 1 from public.forum_answers a where a.id = p_answer and a.question_id = q.id and a.deleted_at is null) then raise exception 'That answer was deleted.'; end if;
+  update public.forum_questions x set best_id = p_answer, post_dirty = true, post_rev = x.post_rev + 1 where x.id = q.id;
+  return true;
+end $$;
+
+create or replace function public.forum_delete(p_question bigint, p_answer bigint) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare q public.forum_questions; me text := public.my_discord_id(); boss boolean; who text;
+begin
+  select * into q from public.forum_questions x where x.id = p_question and x.deleted_at is null for update;
+  if q.id is null or not public.forum_member(q.department) then raise exception 'That question isn''t here. It may have been deleted.'; end if;
+  boss := public.has_perm('forum.manage', q.department);
+  if p_answer is null then
+    if q.author_id <> me and not boss then raise exception 'You can only delete your own questions.'; end if;
+    update public.forum_questions x set deleted_at = now(), deleted_by = me, post_dirty = true, post_rev = x.post_rev + 1 where x.id = q.id;
+  else
+    select a.author_id into who from public.forum_answers a where a.id = p_answer and a.question_id = q.id and a.deleted_at is null;
+    if who is null then return true; end if;
+    if who <> me and not boss then raise exception 'You can only delete your own answers.'; end if;
+    update public.forum_answers a set deleted_at = now(), deleted_by = me where a.id = p_answer;
+    if q.best_id = p_answer then update public.forum_questions x set best_id = null, post_dirty = true, post_rev = x.post_rev + 1 where x.id = q.id; end if;
+  end if;
+  return true;
+end $$;
+
 -- ---------- grants ----------
 do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure::text sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname in ('my_perms', 'chart_case_access', 'my_charts', 'chart_star', 'progress_rank', 'progress_next', 'progress_since', 'progress_state',
-             'dept_progress', 'progress_sign', 'progress_rules_save', 'dept_guides', 'guide_lines', 'dept_guide_save', 'dept_guide_delete', 'dept_scope_save') loop
+             'dept_progress', 'progress_sign', 'progress_rules_save', 'dept_guides', 'guide_lines', 'dept_guide_save', 'dept_guide_delete', 'dept_scope_save', 'forum_member', 'forum_list', 'forum_question', 'forum_ask', 'forum_answer', 'forum_best', 'forum_delete') loop
     execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
     execute format('grant execute on function %s to service_role', f.sig);
-    if f.proname in ('my_perms', 'my_charts', 'chart_star', 'dept_progress', 'progress_sign', 'progress_rules_save', 'dept_guides', 'dept_guide_save', 'dept_guide_delete', 'dept_scope_save') then
+    if f.proname in ('my_perms', 'my_charts', 'chart_star', 'dept_progress', 'progress_sign', 'progress_rules_save', 'dept_guides', 'dept_guide_save', 'dept_guide_delete', 'dept_scope_save', 'forum_list', 'forum_question', 'forum_ask', 'forum_answer', 'forum_best', 'forum_delete') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;

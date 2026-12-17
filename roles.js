@@ -34,7 +34,8 @@ const RO_DEPT = [
   ['chart.history_edit', 'Edit chart history', 'Correct or delete Chart records'],
   ['progress.sign', 'Sign off progress', 'People below their own rank'],
   ['progress.manage', 'Set requirements', 'What each rank needs'],
-  ['guides.manage', 'Edit guides', 'How-tos and what each rank can do'],
+  ['guides.manage', 'Edit guides', 'Notes, how-tos and what each rank can do'],
+  ['forum.manage', 'Look after questions', 'Choose best answers and delete posts'],
 ];
 const RO_CMDS = [
   ['warn', '/warn', 'Give someone a warning'], ['timeout', '/timeout', 'Time someone out'],

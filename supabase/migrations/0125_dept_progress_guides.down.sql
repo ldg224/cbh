@@ -1,5 +1,5 @@
--- Undo 0124. Deletes stars, sign-offs, requirements and guides.
-delete from public.rank_permissions where perm in ('chart.history_view', 'progress.sign', 'progress.manage', 'guides.manage');
+-- Undo 0125. Deletes stars, sign-offs, requirements, guides and forum questions.
+delete from public.rank_permissions where perm in ('chart.history_view', 'progress.sign', 'progress.manage', 'guides.manage', 'forum.manage');
 alter table public.rank_permissions drop constraint if exists rank_permissions_perm_check;
 alter table public.rank_permissions add constraint rank_permissions_perm_check check (perm in ('dept.view', 'activity.view', 'members.edit', 'history.view',
   'meetings.manage', 'meetings.attendance', 'applications.review', 'applications.settings', 'courses.manage', 'courses.assess', 'posts.manage',
@@ -36,4 +36,6 @@ drop function if exists public.my_charts(text), public.chart_star(bigint, boolea
   public.progress_rules_save(text, integer, jsonb, text), public.dept_guides(text), public.dept_guide_save(text, jsonb), public.dept_guide_delete(bigint),
   public.dept_scope_save(text, integer, jsonb, jsonb), public.guide_lines(jsonb, integer), public.progress_state(text, text, integer, boolean),
   public.progress_since(text, text), public.progress_next(text, integer), public.progress_rank(text, text);
-drop table if exists public.chart_stars, public.progress_signs, public.dept_rank_info, public.dept_guides;
+drop function if exists public.forum_list(text), public.forum_question(bigint), public.forum_ask(text, bigint, text, text), public.forum_answer(bigint, bigint, text),
+  public.forum_best(bigint, bigint), public.forum_delete(bigint, bigint), public.forum_member(text);
+drop table if exists public.forum_answers, public.forum_questions, public.chart_stars, public.progress_signs, public.dept_rank_info, public.dept_guides;

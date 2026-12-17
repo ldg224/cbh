@@ -1,9 +1,11 @@
-// My Charts, My Progress and Guides: three department tabs (dept.js DEPT_TABS hook). Database: migration 0124.
+// My Charts, My Progress and Guides: three department tabs (dept.js DEPT_TABS hook). Database: migration 0125.
 //   My Charts    the person's own closed cases in any department, with private stars. Seniors check everyone's on Chart
 //                History (rank permission chart.history_view). The record shown is Chart History's (window.chartRecord).
 //   My Progress  what the next rank needs. Finishing it never changes a rank: people decide. Ranks with progress.sign see
 //                the team below them and sign requirements off; progress.manage sets the requirements.
-//   Guides       how-tos, example patients, what each rank can do, normal vitals and documents; guides.manage edits them.
+//   Guides       Library (documents, notes, what each rank can do, normal vitals) and Questions (the department's forum, how-tos,
+//                example patients). guides.manage edits the guides and notes; forum.manage looks after the questions. The bot
+//                posts each new question in the department's chat, linked to #directors/<dept>/guides/questions/<id>.
 // Which ranks can do what is set in Ranks & Permissions; the database checks every call.
 window.DEPT_TABS = window.DEPT_TABS || [];
 (() => {
@@ -235,41 +237,106 @@ window.DEPT_TABS = window.DEPT_TABS || [];
   // "Name: what to do" shows the name in bold.
   const step = (t) => { const i = t.indexOf(': '); return i > 0 && i < 40 ? `<b>${esc(t.slice(0, i))}.</b> ${esc(t.slice(i + 2))}` : esc(t); };
 
-  async function guides(pane, dept) {
-    let D, docs = [];
+  // ---------- one question ----------
+  const face2 = (x) => face({ name: x.author_name, discordId: x.author_id, avatarUrl: x.avatar_url || '', size: 's' });
+  async function question(pane, dept, id, back) {
+    let Q;
+    pane.innerHTML = loading;
+    const home = '<button type="button" class="linkish dm-back">‹ Questions</button>', wire = () => { pane.querySelector('.dm-back').onclick = back; };
+    try { Q = await rpc('forum_question', { p_id: id }); } catch (e) {
+      pane.innerHTML = `${home}<div class="card dm-empty"><b>This question didn’t open</b><span>${esc(e.message)}</span></div>`; wire(); return;
+    }
+    if (!pane.isConnected) return;
+    const again = () => question(pane, dept, id, back), n = Q.answers.length;
+    const by = (x, rank) => `<div class="dm-by">${face2(x)}<span><b>${esc(x.author_name)}</b><span class="dm-when">${rank ? esc(rank) + ' · ' : ''}${esc(dvAgo(x.created_at))}${x.edited ? ' · edited' : ''}</span></span></div>`;
+    const acts = (x, best) => { const a = [best, x.can_edit && '<button type="button" class="linkish" data-ed>Edit</button>', x.can_delete && '<button type="button" class="linkish danger" data-rm>Delete</button>'].filter(Boolean); return a.length ? `<div class="dm-acts">${a.join('')}</div>` : ''; };
+    pane.innerHTML = `${home}<section class="card dv-card dm-question" data-a=""><h2>${esc(Q.title)}</h2>${by(Q)}${Q.body ? `<p class="dm-text">${esc(Q.body)}</p>` : ''}${acts(Q)}</section>
+      <h3 class="dm-ah">${n ? `${n} ${n === 1 ? 'Answer' : 'Answers'}` : 'No Answers Yet'}</h3>
+      <div class="dm-answers">${Q.answers.map((a) => { const best = a.id === Q.best_id; return `<article class="card dv-card${best ? ' best' : ''}" data-a="${esc(a.id)}">${best ? '<span class="dm-best">Best Answer</span>' : ''}${by(a, a.rank)}<p class="dm-text">${esc(a.body)}</p>
+        ${acts(a, Q.can_best && `<button type="button" class="linkish" data-best="${best ? '' : esc(a.id)}">${best ? 'Remove best answer' : 'Mark as best answer'}</button>`)}</article>`; }).join('')}</div>
+      <form class="card dv-card dm-gform dm-reply"><label class="f"><span>Your answer</span><textarea name="body" rows="4" maxlength="2000" required></textarea></label>
+        <p class="error" role="alert" hidden></p><div class="dv-fbtns"><button type="submit" class="nu-b pri">Post answer</button></div></form>`;
+    wire(); loadFaces(pane);
+    const er = pane.querySelector('.dm-reply .error'), bad = (e, box = er) => { box.textContent = e.message; box.hidden = false; };
+    // One press at a time: a second one would post the answer twice.
+    const once = async (b, fn, box) => { b.disabled = true; try { await fn(); } catch (e) { bad(e, box); b.disabled = false; } };
+    const rf = pane.querySelector('.dm-reply');
+    rf.onsubmit = (e) => { e.preventDefault(); const t = rf.elements.body.value.trim(); if (t) once(rf.querySelector('[type=submit]'), async () => { await rpc('forum_answer', { p_question: Q.id, p_id: null, p_body: t }); await again(); }); };
+    pane.querySelectorAll('[data-best]').forEach((b) => b.onclick = () => once(b, async () => { await rpc('forum_best', { p_question: Q.id, p_answer: Number(b.dataset.best) || null }); await again(); }));
+    pane.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => {
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Press again to delete'; return; }
+      const a = Number(b.closest('[data-a]').dataset.a) || null;
+      once(b, async () => { await rpc('forum_delete', { p_question: Q.id, p_answer: a }); if (a) await again(); else back(); });
+    });
+    pane.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => {
+      const box = b.closest('[data-a]'), a = Q.answers.find((x) => String(x.id) === box.dataset.a);
+      if (!a) return askForm(box, dept, Q, again, again);
+      box.innerHTML = `<form class="dm-gform"><label class="f"><span>Your answer</span><textarea name="body" rows="4" maxlength="2000" required>${esc(a.body)}</textarea></label><p class="error" role="alert" hidden></p>
+        <div class="dv-fbtns"><button type="button" class="nu-b" data-gx>Cancel</button><button type="submit" class="nu-b pri">Save</button></div></form>`;
+      const f = box.querySelector('form'); f.querySelector('[data-gx]').onclick = again; f.elements.body.focus();
+      f.onsubmit = (e) => { e.preventDefault(); const t = f.elements.body.value.trim(); if (t) once(f.querySelector('[type=submit]'), async () => { await rpc('forum_answer', { p_question: Q.id, p_id: a.id, p_body: t }); await again(); }, f.querySelector('.error')); };
+    });
+  }
+  // Ask, or edit your own question (q). done(id) runs once it's saved.
+  function askForm(box, dept, q, done, cancel) {
+    box.innerHTML = `<form class="${q ? '' : 'card dv-card '}dm-gform"><div class="dp-head"><h2>${q ? 'Edit Question' : 'Ask a Question'}</h2></div>
+      <label class="f"><span>Question</span><input name="title" maxlength="120" required autocomplete="off" value="${esc(q ? q.title : '')}"></label>
+      <label class="f"><span>Details (optional)</span><textarea name="body" rows="4" maxlength="2000">${esc(q ? q.body : '')}</textarea></label>
+      <p class="error" role="alert" hidden></p>
+      <div class="dv-fbtns"><button type="button" class="nu-b" data-gx>Cancel</button><button type="submit" class="nu-b pri">${q ? 'Save' : 'Post question'}</button></div></form>`;
+    const f = box.querySelector('form'), er = f.querySelector('.error'), go = f.querySelector('[type=submit]');
+    f.querySelector('[data-gx]').onclick = cancel;
+    f.onsubmit = async (e) => {
+      e.preventDefault(); go.disabled = true;
+      try { done(await rpc('forum_ask', { p_department: dept, p_id: q ? q.id : null, p_title: f.elements.title.value, p_body: f.elements.body.value })); } catch (x) { er.textContent = x.message; er.hidden = false; go.disabled = false; }
+    };
+    box.scrollIntoView({ block: 'nearest' }); f.elements.title.focus();
+  }
+
+  async function guides(pane, dept, sub) {
+    let [part, qid] = String(sub || '').split('/');
+    part = part === 'questions' ? part : 'library';
+    const openQ = (id) => { setUrl(dept, 'guides/questions/' + id); return question(pane, dept, Number(id), () => { setUrl(dept, 'guides/questions'); guides(pane, dept, 'questions'); }); };
+    if (part === 'questions' && /^\d{1,15}$/.test(qid || '')) return openQ(qid);
+    let D, docs = [], asks = [];
     pane.innerHTML = loading;
     try {
       const lib = crLibLoad().then(() => { docs = crLib.filter((l) => l.kind !== 'course' && [depId(dept), 'general'].includes(l.dept)); }, () => {});
-      [D] = await Promise.all([rpc('dept_guides', { p_department: dept }), lib]);
-    } catch (e) { return failed(pane, e.message, () => guides(pane, dept)); }
+      [D, asks] = await Promise.all([rpc('dept_guides', { p_department: dept }), rpc('forum_list', { p_department: dept }), lib]);
+    } catch (e) { return failed(pane, e.message, () => guides(pane, dept, sub)); }
     if (!pane.isConnected) return;
+    asks = asks || [];
     const scope = (D && D.scope) || [], edit = hasPerm('guides.manage', dept), mine = dvMyRank(dept);
     let list = (D && D.guides) || [], q = '', rank = (scope.find((s) => mine && s.order === mine.rank_order) || scope[0] || {}).order;
     const openG = new Set();
-    pane.innerHTML = `<div class="dm-head"><h2>Guides</h2>${edit ? '<button type="button" class="nu-b" data-new>Add a guide</button>' : ''}</div>
-      ${search('Search guides')}<div class="dm-ed"></div><div class="dm-body"></div>`;
+    pane.innerHTML = `<div class="dm-head"><h2>Guides</h2>${seg([['library', 'Library'], ['questions', 'Questions']], part)}</div>
+      <div class="dm-tools">${search('Search')}<span class="dm-btns"></span></div><div class="dm-ed"></div><div class="dm-body"></div>`;
     const body = pane.querySelector('.dm-body'), ed = pane.querySelector('.dm-ed');
     const hit = (...t) => !q || t.flat().join(' ').toLowerCase().includes(q);
     const card = (h, inner) => `<section class="card dv-card"><div class="dp-head"><h2>${h}</h2></div>${inner}</section>`;
 
+    // A question in the list.
+    const askRow = (x) => `<button type="button" data-ask="${esc(x.id)}"><span><b>${esc(x.title)}</b><span>${esc(x.author_name)} · ${esc(dvAgo(x.created_at))}</span></span><span class="ph-o ${x.answered ? 'ok' : x.answers ? 'info' : 'muted'}">${x.answered ? 'Answered' : x.answers ? `${Number(x.answers)} ${x.answers === 1 ? 'answer' : 'answers'}` : 'No answers yet'}</span></button>`;
     const guideHtml = (g) => `<details data-g="${esc(g.id)}"${q || openG.has(String(g.id)) ? ' open' : ''}><summary><span><b>${esc(g.title)}</b>${g.sub ? `<span>${esc(g.sub)}</span>` : ''}</span><i class="dm-chev" aria-hidden="true"></i></summary>
-        <div class="dm-gb"><ol>${(g.steps || []).map((t) => `<li>${step(t)}</li>`).join('')}</ol>${g.avoid ? `<p class="dm-avoid"><b>Common mistake</b>${esc(g.avoid)}</p>` : ''}
+        <div class="dm-gb">${g.section === 'Notes' ? (g.steps || []).map((t) => `<p>${step(t)}</p>`).join('') : `<ol>${(g.steps || []).map((t) => `<li>${step(t)}</li>`).join('')}</ol>`}${g.avoid ? `<p class="dm-avoid"><b>Common mistake</b>${esc(g.avoid)}</p>` : ''}
           ${edit ? `<button type="button" class="linkish" data-edit="${esc(g.id)}">Edit</button>` : ''}</div></details>`;
     const ul = (xs) => `<ul class="dm-ul">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
 
     function draw() {
-      const gs = list.filter((g) => hit(g.title, g.sub || '', g.steps || [], g.avoid || '')), ds = docs.filter((d) => hit(d.title, d.code));
-      const vs = CLINICAL.includes(dept) ? VITALS.filter((v) => hit(v[0], 'normal vitals')) : [];
+      const lib = part === 'library';
+      const gs = list.filter((g) => hit(g.title, g.sub || '', g.steps || [], g.avoid || '')), ds = lib ? docs.filter((d) => hit(d.title, d.code)) : [];
+      const vs = lib && CLINICAL.includes(dept) ? VITALS.filter((v) => hit(v[0], 'normal vitals')) : [];
       const s = scope.find((x) => x.order === rank), filled = scope.some((x) => x.alone.length || x.ask.length);
-      const showScope = s && (filled || (edit && !q)) && hit('what each rank can do', s.alone, s.ask, s.title || '');
-      const left = SECTIONS.map((sec) => { const x = gs.filter((g) => g.section === sec); return x.length ? card(sec, `<div class="dm-gs">${x.map(guideHtml).join('')}</div>`) : ''; }).join('')
-        + (ds.length ? card('Documents', `<div class="dm-docs">${ds.map((d) => `<button type="button" data-doc="${esc(d.key)}"><span class="dm-dico" style="--icon:${iconUrl('book')}" aria-hidden="true"></span><span><b>${esc(d.title)}</b>${d.code ? `<span>${esc(d.code)}</span>` : ''}</span></button>`).join('')}</div>`) : '');
-      const right = (showScope ? card('What Each Rank Can Do', `<div class="dm-sel"><select aria-label="Rank">${scope.map((x) => `<option value="${x.order}"${x.order === rank ? ' selected' : ''}>${esc(x.label)}${x.title ? ' · ' + esc(x.title) : ''}${mine && mine.rank_order === x.order ? ' (you)' : ''}</option>`).join('')}</select></div>
+      const showScope = lib && s && (filled || (edit && !q)) && hit('what each rank can do', s.alone, s.ask, s.title || '');
+      const part2 = (sec) => { const x = gs.filter((g) => g.section === sec); return x.length ? card(sec, `<div class="dm-gs">${x.map(guideHtml).join('')}</div>`) : ''; };
+      const qs = asks.filter((x) => hit(x.title, x.body || ''));
+      const left = (lib ? '' : qs.length || !q ? card('Question Forum', qs.length ? `<div class="dm-asks">${qs.map(askRow).join('')}</div>` : '<p class="muted small">No questions yet. Be the first to ask.</p>') : '')
+        + (ds.length ? card('Documents', `<div class="dm-docs">${ds.map((d) => `<button type="button" data-doc="${esc(d.key)}"><span class="dm-dico" style="--icon:${iconUrl('book')}" aria-hidden="true"></span><span><b>${esc(d.title)}</b>${d.code ? `<span>${esc(d.code)}</span>` : ''}</span></button>`).join('')}</div>`) : '') + (lib ? part2('Notes') : '');
+      const right = (lib ? '' : SECTIONS.map(part2).join('')) + (showScope ? card('What Each Rank Can Do', `<div class="dm-sel"><select aria-label="Rank">${scope.map((x) => `<option value="${x.order}"${x.order === rank ? ' selected' : ''}>${esc(x.label)}${x.title ? ' · ' + esc(x.title) : ''}${mine && mine.rank_order === x.order ? ' (you)' : ''}</option>`).join('')}</select></div>
           ${s.alone.length ? `<h3 class="dm-can ok">On your own</h3>${ul(s.alone)}` : ''}${s.ask.length ? `<h3 class="dm-can ask">Ask a senior first</h3>${ul(s.ask)}` : ''}${s.alone.length || s.ask.length ? '' : '<p class="muted small">Nothing added for this rank yet.</p>'}${edit ? '<button type="button" class="linkish dm-sedit">Edit</button>' : ''}`) : '')
         + (vs.length ? card('Normal Vitals', `<table class="dm-vt"><tbody>${vs.map((v) => `<tr><th scope="row">${v[0]}</th><td><b>${v[1]}</b> ${v[2]}</td></tr>`).join('')}</tbody></table>`) : '');
       if (!left && !right) {
-        body.innerHTML = q ? '<div class="card dm-empty"><b>No guides match</b><span>Try a different word.</span></div>'
-          : `<div class="card dm-empty"><b>No guides yet</b>${edit ? '<span>Add the steps your team looks up most.</span>' : ''}</div>`;
+        body.innerHTML = q ? '<div class="card dm-empty"><b>Nothing matches</b><span>Try a different word.</span></div>' : '<div class="card dm-empty"><b>Nothing in the library yet</b></div>';
         return;
       }
       body.innerHTML = `<div class="dm-two${left && right ? '' : ' one'}">${left ? `<div class="dm-col">${left}</div>` : ''}${right ? `<div class="dm-col">${right}</div>` : ''}</div>`;
@@ -278,6 +345,7 @@ window.DEPT_TABS = window.DEPT_TABS || [];
       const se = body.querySelector('.dm-sedit'); if (se) se.onclick = () => scopeForm(s);
       body.querySelectorAll('details[data-g]').forEach((d) => d.ontoggle = () => { if (q) return; if (d.open) openG.add(d.dataset.g); else openG.delete(d.dataset.g); });
       body.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => form(list.find((g) => String(g.id) === b.dataset.edit)));
+      body.querySelectorAll('[data-ask]').forEach((b) => b.onclick = () => openQ(b.dataset.ask));
       body.querySelectorAll('[data-doc]').forEach((b) => b.onclick = () => {
         const d = docs.find((x) => x.key === b.dataset.doc);
         if (d.mime === 'application/pdf') crReader({ title: d.title, slides_path: d.slides_path, doc_path: d.path }, 'doc', () => {});
@@ -300,14 +368,14 @@ window.DEPT_TABS = window.DEPT_TABS || [];
       ed.scrollIntoView({ block: 'nearest' }); f.elements.alone.focus();
     }
     function form(g) {
-      const cur = g || { section: SECTIONS[0], steps: [] };
-      ed.innerHTML = `<form class="card dv-card dm-gform"><div class="dp-head"><h2>${g ? 'Edit Guide' : 'New Guide'}</h2></div>
-        <div class="dm-g2"><label class="f"><span>Title</span><input name="title" maxlength="80" required value="${esc(cur.title || '')}" autocomplete="off"></label>
-          <label class="f"><span>Section</span><select name="section">${SECTIONS.map((s) => `<option${s === cur.section ? ' selected' : ''}>${s}</option>`).join('')}</select></label></div>
-        <label class="f"><span>Steps, one on each line</span><textarea name="steps" rows="6" required>${esc((cur.steps || []).join('\n'))}</textarea></label>
-        <label class="f"><span>Common mistake (optional)</span><input name="avoid" maxlength="200" value="${esc(cur.avoid || '')}" autocomplete="off"></label>
+      const note = g ? g.section === 'Notes' : part === 'library', cur = g || { section: note ? 'Notes' : SECTIONS[0], steps: [] };
+      ed.innerHTML = `<form class="card dv-card dm-gform"><div class="dp-head"><h2>${g ? 'Edit' : 'New'} ${note ? 'Note' : 'Guide'}</h2></div>
+        <div class="${note ? '' : 'dm-g2'}"><label class="f"><span>Title</span><input name="title" maxlength="80" required value="${esc(cur.title || '')}" autocomplete="off"></label>
+          ${note ? '' : `<label class="f"><span>Section</span><select name="section">${SECTIONS.map((s) => `<option${s === cur.section ? ' selected' : ''}>${s}</option>`).join('')}</select></label>`}</div>
+        <label class="f"><span>${note ? 'Note' : 'Steps, one on each line'}</span><textarea name="steps" rows="6" required>${esc((cur.steps || []).join('\n'))}</textarea></label>
+        ${note ? '' : `<label class="f"><span>Common mistake (optional)</span><input name="avoid" maxlength="200" value="${esc(cur.avoid || '')}" autocomplete="off"></label>`}
         <p class="error" role="alert" hidden></p>
-        <div class="dv-fbtns">${g ? '<button type="button" class="linkish danger" data-gdel>Delete guide</button>' : ''}<button type="button" class="nu-b" data-gx>Cancel</button><button type="submit" class="nu-b pri">Save</button></div></form>`;
+        <div class="dv-fbtns">${g ? `<button type="button" class="linkish danger" data-gdel>Delete ${note ? 'note' : 'guide'}</button>` : ''}<button type="button" class="nu-b" data-gx>Cancel</button><button type="submit" class="nu-b pri">Save</button></div></form>`;
       const f = ed.querySelector('form'), F = f.elements, er = f.querySelector('.error');
       const close = () => { ed.innerHTML = ''; }, bad = (e) => { er.textContent = e.message; er.hidden = false; };
       f.querySelector('[data-gx]').onclick = close;
@@ -318,15 +386,25 @@ window.DEPT_TABS = window.DEPT_TABS || [];
       };
       f.onsubmit = async (e) => {
         e.preventDefault();
-        const p = { ...(g ? { id: g.id, sub: g.sub } : {}), title: F.title.value.trim(), section: F.section.value, steps: F.steps.value.split('\n').map((x) => x.trim()).filter(Boolean), avoid: F.avoid.value.trim() };
+        const p = { ...(g ? { id: g.id, sub: g.sub } : {}), title: F.title.value.trim(), section: note ? 'Notes' : F.section.value, steps: F.steps.value.split('\n').map((x) => x.trim()).filter(Boolean), avoid: note ? '' : F.avoid.value.trim() };
         try { const r = await rpc('dept_guide_save', { p_department: dept, p }); list = g ? list.map((x) => (x === g ? r : x)) : [...list, r]; openG.add(String(r.id)); close(); draw(); } catch (x) { bad(x); }
       };
       ed.scrollIntoView({ block: 'nearest' }); F.title.focus();
     }
     pane.querySelector('.dm-q').oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw(); };
-    const nb = pane.querySelector('[data-new]');
-    if (nb) nb.onclick = () => form(null);
-    draw();
+    const btns = () => {
+      const lib = part === 'library', box = pane.querySelector('.dm-btns');
+      box.innerHTML = (edit ? `<button type="button" class="nu-b" data-new>${lib ? 'Add a note' : 'Add a guide'}</button>` : '') + (lib ? '' : '<button type="button" class="nu-b pri" data-askq>Ask a question</button>');
+      const nb = box.querySelector('[data-new]'), aq = box.querySelector('[data-askq]');
+      if (nb) nb.onclick = () => form(null);
+      if (aq) aq.onclick = () => askForm(ed, dept, null, openQ, () => { ed.innerHTML = ''; });
+    };
+    pane.querySelectorAll('[data-part]').forEach((b) => b.onclick = () => {
+      part = b.dataset.part; ed.innerHTML = '';
+      pane.querySelectorAll('[data-part]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      setUrl(dept, 'guides/' + part); btns(); draw();
+    });
+    btns(); draw();
   }
 
   const inside = (dept) => inMyDept(dept) || dvLeader(dept);

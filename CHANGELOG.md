@@ -9,8 +9,10 @@ version number). Newest first. How versions work and how to roll back: `docs/REL
 - **My Charts.** Nurses, doctors, surgeons and paramedics get a page of every patient they looked after, including patients from other departments, with their average rating and the diagnosis they see most. Star a chart to find it again.
 - **My Progress.** Shows your next rank, what it needs and what you've done. Finishing the list doesn't guarantee a move up: people decide, and nothing changes a rank by itself.
 - **Signing off progress.** Seniors see how the people below their rank are doing and sign off what they've shown, such as a shadowed shift. Directors set what each rank needs and who decides.
-- **Guides.** Step-by-step how-tos, example patients, what each rank can do, normal vitals and the department's documents, all searchable. Directors add and change them.
-- **Four new rank permissions** in Ranks & Permissions: See chart history, Sign off progress, Set requirements and Edit guides.
+- **Guides: Library.** The department's documents, notes, what each rank can do and normal vitals, all searchable.
+- **Guides: Questions.** Step-by-step how-tos, example patients and a question forum. Anyone in the department can ask and answer, and the best answer can be marked.
+- **New Forum Question posts.** Each new question appears in the department's Discord chat with a button that opens it.
+- **Five new rank permissions** in Ranks & Permissions: See chart history, Sign off progress, Set requirements, Edit guides and Look after questions.
 
 **Changed:**
 - **Chart History is for seniors to check everyone** in the department. It starts with Directors, Nursing and Medical Years 4 and 5, and Surgical Year 3. Everyone else has My Charts.
@@ -18,7 +20,14 @@ version number). Newest first. How versions work and how to roll back: `docs/REL
 **Fixed:**
 - A patient's record no longer runs off the right edge on phones.
 
-Database change: yes (0124: `my_charts`, `chart_star`, `dept_progress`, `progress_sign`, `progress_rules_save`, `dept_guides`, `dept_guide_save`, `dept_guide_delete`, `dept_scope_save`, four tables and four rank permissions). The bot has no changes apart from its version number.
+Database change: yes (0125: My Charts, progress, guides and forum functions, six tables and five rank permissions). Restart the bot for the forum posts.
+
+## 0.67.1 (2026-12-17)
+
+**Fixed:**
+- Editing a scheduled session's Discord message now updates its post in Discord. The message shows on the Scheduled and Starting Soon posts too, not only once the session is live. If it's empty, the note is used.
+
+Database change: yes (0124). Restart the bot.
 
 ## 0.67.0 (2026-12-17)
 

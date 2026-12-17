@@ -830,7 +830,8 @@ async function renderDept(body, tool) {
       ['courses.assess', 'Assess courses', 'Run the practical evaluations.']]],
     ['Progress and Guides', [['progress.sign', 'Sign off progress', 'See how people below their rank are doing, and sign off what they’ve shown.'],
       ['progress.manage', 'Set requirements', 'What each rank needs, and who decides.'],
-      ['guides.manage', 'Edit guides', 'Add and change guides, and what each rank can do.']]],
+      ['guides.manage', 'Edit guides', 'Add and change notes and guides, and what each rank can do.'],
+      ['forum.manage', 'Look after questions', 'Choose the best answer, and delete anyone’s question or answer.']]],
     ['CBH Chart', [['chart.history_view', 'See chart history', 'Every past patient in the department, not only their own.'],
       ['chart.history_edit', 'Edit chart history', 'Correct or delete past Chart records. Every change needs a reason and is shown on the record.']]],
   ];
