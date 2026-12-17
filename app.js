@@ -1306,7 +1306,7 @@ function wireShiftButtons(body) {
 
 // ----- Bot settings (#exec/settings) — execs; saved with set_setting(key, value); the bot applies them -----
 const SETTINGS = [
-  { key: 'join_code', label: 'Maple Hospital join code', help: 'Shown on the front page, the session banner and in the USE CODE channel name (the channel can take a few minutes to update).', type: 'text', placeholder: '276b-87ef' },
+  { key: 'join_code', label: 'Maple Hospital join code', help: 'Follows the game: the bot reads the code from Maple Hospital every 5 minutes and puts it here, so a different code typed here is changed back. Shown on the front page, the session banner and in the USE CODE channel.', type: 'text', placeholder: '276b-87ef' },
   { key: 'shift_auto_end_hours', label: 'End forgotten shifts after', help: 'Hours. A shift still running after this long is ended automatically.', type: 'number', suffix: 'hours', min: 1, max: 24 },
 ];
 async function renderSettings(body) {

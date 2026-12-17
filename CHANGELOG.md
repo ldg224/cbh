@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.77.0 (2026-12-17)
+
+**New:**
+- **The join code follows the game:** every 5 minutes the bot reads Maple Hospital's join code. If it has changed, "📌 USE CODE", the website and the session posts update by themselves. The join code in Bot settings now follows the game too.
+
+Database change: no. Restart the bot.
+
 ## 0.76.2 (2026-12-17)
 
 **Changed:**
