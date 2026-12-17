@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.74.0 (2026-12-17)
+
+**New:**
+- **Meeting voice channels show what's on:** a meeting's voice channel shows "<Department> Meeting starting soon · <title>" from 15 minutes before, then "... in progress", and it's cleared when the meeting ends or is cancelled. A moved meeting takes it along. The bot never clears a status it didn't set. (Stage channels have no status in Discord.)
+
+Database change: yes, 0127 (two columns on meetings, for the bot). Restart the bot.
+
 ## 0.73.0 (2026-12-17)
 
 **New:**
