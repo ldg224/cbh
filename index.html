@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CareBeyond Hospital – Maple Hospital roleplay community</title>
-  <meta name="description" content="CareBeyond Hospital is a Roblox hospital roleplay community with real check-in and patient records. Visit as a patient in our Maple Hospital custom server, or train as staff in Nursing, Medical, Surgical or Paramedicine.">
+  <meta name="description" content="CareBeyond Hospital is a Roblox hospital roleplay community with real check-in and patient records. Visit as a patient in our Maple Hospital custom server, or train as staff in one of our eight departments, from Nursing and Medical to the Lab and Pharmacy.">
   <link rel="canonical" href="https://ldg224.github.io/cbh/">
   <!-- GOOGLE SEARCH CONSOLE: paste the verification tag on the next line, e.g. <meta name="google-site-verification" content="..."> -->
   <meta property="og:type" content="website">
@@ -23,7 +23,7 @@
   <script type="application/ld+json">
   {"@context": "https://schema.org", "@type": "Organization", "name": "CareBeyond Hospital", "alternateName": "CBH",
    "url": "https://ldg224.github.io/cbh/", "logo": "https://ldg224.github.io/cbh/assets/icon-512.png",
-   "description": "A Roblox hospital roleplay community running sessions in a Maple Hospital custom server, with staff training and departments for Nursing, Medical, Surgical and Paramedicine."}
+   "description": "A Roblox hospital roleplay community running sessions in a Maple Hospital custom server, with staff training and eight departments, from Nursing, Medical and Surgical to Paramedicine, the Lab and Pharmacy."}
   </script>
   <!-- Logged in on this device (or coming back from the Discord login)? Hide the front page until app.js knows. -->
   <script>try { if (/[?&]code=/.test(location.search) || Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k); })) document.documentElement.classList.add('has-session'); } catch (e) { /* storage blocked: show the front page */ }</script>
@@ -36,32 +36,32 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=0.78.1">
-  <link rel="stylesheet" href="cases.css?v=0.78.1">
-  <link rel="stylesheet" href="records.css?v=0.78.1">
-  <link rel="stylesheet" href="logs.css?v=0.78.1">
-  <link rel="stylesheet" href="activity.css?v=0.78.1">
-  <link rel="stylesheet" href="applications.css?v=0.78.1">
-  <link rel="stylesheet" href="courses.css?v=0.78.1">
-  <link rel="stylesheet" href="sessions-history.css?v=0.78.1">
-  <link rel="stylesheet" href="dept.css?v=0.78.1">
-  <link rel="stylesheet" href="deptviews.css?v=0.78.1">
-  <link rel="stylesheet" href="deptshifts.css?v=0.78.1">
-  <link rel="stylesheet" href="desk.css?v=0.78.1">
-  <link rel="stylesheet" href="roles.css?v=0.78.1">
-  <link rel="stylesheet" href="announce.css?v=0.78.1">
-  <link rel="stylesheet" href="banner.css?v=0.78.1">
-  <link rel="stylesheet" href="chart.css?v=0.78.1">
-  <link rel="stylesheet" href="chart-plan.css?v=0.78.1">
-  <link rel="stylesheet" href="depticons.css?v=0.78.1">
-  <link rel="stylesheet" href="chart-phone.css?v=0.78.1">
-  <link rel="stylesheet" href="chart-history.css?v=0.78.1">
-  <link rel="stylesheet" href="deptmine.css?v=0.78.1">
-  <link rel="stylesheet" href="chart-hover.css?v=0.78.1">
-  <link rel="stylesheet" href="chart-zoom.css?v=0.78.1">
-  <link rel="stylesheet" href="front.css?v=0.78.1">
-  <link rel="stylesheet" href="visit.css?v=0.78.1">
-  <link rel="stylesheet" href="rules.css?v=0.78.1">
+  <link rel="stylesheet" href="style.css?v=0.78.2">
+  <link rel="stylesheet" href="cases.css?v=0.78.2">
+  <link rel="stylesheet" href="records.css?v=0.78.2">
+  <link rel="stylesheet" href="logs.css?v=0.78.2">
+  <link rel="stylesheet" href="activity.css?v=0.78.2">
+  <link rel="stylesheet" href="applications.css?v=0.78.2">
+  <link rel="stylesheet" href="courses.css?v=0.78.2">
+  <link rel="stylesheet" href="sessions-history.css?v=0.78.2">
+  <link rel="stylesheet" href="dept.css?v=0.78.2">
+  <link rel="stylesheet" href="deptviews.css?v=0.78.2">
+  <link rel="stylesheet" href="deptshifts.css?v=0.78.2">
+  <link rel="stylesheet" href="desk.css?v=0.78.2">
+  <link rel="stylesheet" href="roles.css?v=0.78.2">
+  <link rel="stylesheet" href="announce.css?v=0.78.2">
+  <link rel="stylesheet" href="banner.css?v=0.78.2">
+  <link rel="stylesheet" href="chart.css?v=0.78.2">
+  <link rel="stylesheet" href="chart-plan.css?v=0.78.2">
+  <link rel="stylesheet" href="depticons.css?v=0.78.2">
+  <link rel="stylesheet" href="chart-phone.css?v=0.78.2">
+  <link rel="stylesheet" href="chart-history.css?v=0.78.2">
+  <link rel="stylesheet" href="deptmine.css?v=0.78.2">
+  <link rel="stylesheet" href="chart-hover.css?v=0.78.2">
+  <link rel="stylesheet" href="chart-zoom.css?v=0.78.2">
+  <link rel="stylesheet" href="front.css?v=0.78.2">
+  <link rel="stylesheet" href="visit.css?v=0.78.2">
+  <link rel="stylesheet" href="rules.css?v=0.78.2">
 </head>
 <body>
   <header class="bar">
@@ -154,12 +154,14 @@
         <div class="fp-wrap">
           <div class="fp-head">
             <h2 id="fp-depts">Our departments</h2>
-            <p>Six teams run the hospital, each with its own ranks, training and leaders.</p>
+            <p>Eight teams run the hospital, each with its own ranks, training and leaders.</p>
           </div>
           <div class="fp-depts">
             <article class="fp-dept" style="--c:#ff3d7e; --icon:url('assets/icons/nurse.png')"><h3>Nursing</h3><p>The heart of the ward: assessing patients, vitals and care from arrival to discharge.</p></article>
             <article class="fp-dept" style="--c:#2f7af2; --icon:url('assets/icons/stethoscope.png')"><h3>Medical</h3><p>Doctors who review patients, order tests and decide on a diagnosis.</p></article>
             <article class="fp-dept" style="--c:#229147; --icon:url('assets/icons/scalpel.png')"><h3>Surgical</h3><p>Surgeons who take patients from Pre-Op through to theatre and recovery.</p></article>
+            <article class="fp-dept" style="--c:#9aa21f; --icon:url('assets/icons/microscope.png')"><h3>Lab</h3><p>Runs the tests the ward orders and sends the results back to the team caring for the patient.</p></article>
+            <article class="fp-dept" style="--c:#b87345; --icon:url('assets/icons/pill.png')"><h3>Pharmacy</h3><p>Prepares the medicines the ward orders and has them ready for the patient.</p></article>
             <article class="fp-dept" style="--c:#ff5533; --icon:url('assets/icons/ambulance.png')"><h3>Paramedicine</h3><p>Paramedics who answer emergency calls and bring patients into the hospital.</p></article>
             <article class="fp-dept" style="--c:#5c72ff; --icon:url('assets/icons/clipboard.png')"><h3>Administration</h3><p>The team that keeps the hospital running: sessions, moderation and support.</p></article>
             <article class="fp-dept" style="--c:#ffaa00; --icon:url('assets/icons/handshake.png')"><h3>Community Engagement</h3><p>Events, news and a warm welcome for new members.</p></article>
@@ -302,36 +304,36 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="version.js?v=0.78.1"></script>
-  <script src="config.js?v=0.78.1"></script>
-  <script src="app.js?v=0.78.1"></script>
-  <script src="home.js?v=0.78.1"></script>
-  <script src="faces.js?v=0.78.1"></script>
-  <script src="cases.js?v=0.78.1"></script>
-  <script src="logs.js?v=0.78.1"></script>
-  <script src="activity.js?v=0.78.1"></script>
-  <script src="applications.js?v=0.78.1"></script>
-  <script src="courses.js?v=0.78.1"></script>
-  <script src="records.js?v=0.78.1"></script>
-  <script src="sessions-history.js?v=0.78.1"></script>
-  <script src="deptviews.js?v=0.78.1"></script>
-  <script src="deptshifts.js?v=0.78.1"></script>
-  <script src="dept.js?v=0.78.1"></script>
-  <script src="admin-tools.js?v=0.78.1"></script>
-  <script src="desk.js?v=0.78.1"></script>
-  <script src="roles.js?v=0.78.1"></script>
-  <script src="announce.js?v=0.78.1"></script>
-  <script src="banner.js?v=0.78.1"></script>
-  <script src="chart-push.js?v=0.78.1"></script>
-  <script src="chart.js?v=0.78.1"></script>
-  <script src="chart-hover.js?v=0.78.1"></script>
-  <script src="chart-zoom.js?v=0.78.1"></script>
-  <script src="chart-entry.js?v=0.78.1"></script>
-  <script src="chart-history.js?v=0.78.1"></script>
-  <script src="deptmine.js?v=0.78.1"></script>
-  <script src="pageviews.js?v=0.78.1"></script>
-  <script src="front.js?v=0.78.1"></script>
-  <script src="visit.js?v=0.78.1"></script>
-  <script src="rules.js?v=0.78.1"></script>
+  <script src="version.js?v=0.78.2"></script>
+  <script src="config.js?v=0.78.2"></script>
+  <script src="app.js?v=0.78.2"></script>
+  <script src="home.js?v=0.78.2"></script>
+  <script src="faces.js?v=0.78.2"></script>
+  <script src="cases.js?v=0.78.2"></script>
+  <script src="logs.js?v=0.78.2"></script>
+  <script src="activity.js?v=0.78.2"></script>
+  <script src="applications.js?v=0.78.2"></script>
+  <script src="courses.js?v=0.78.2"></script>
+  <script src="records.js?v=0.78.2"></script>
+  <script src="sessions-history.js?v=0.78.2"></script>
+  <script src="deptviews.js?v=0.78.2"></script>
+  <script src="deptshifts.js?v=0.78.2"></script>
+  <script src="dept.js?v=0.78.2"></script>
+  <script src="admin-tools.js?v=0.78.2"></script>
+  <script src="desk.js?v=0.78.2"></script>
+  <script src="roles.js?v=0.78.2"></script>
+  <script src="announce.js?v=0.78.2"></script>
+  <script src="banner.js?v=0.78.2"></script>
+  <script src="chart-push.js?v=0.78.2"></script>
+  <script src="chart.js?v=0.78.2"></script>
+  <script src="chart-hover.js?v=0.78.2"></script>
+  <script src="chart-zoom.js?v=0.78.2"></script>
+  <script src="chart-entry.js?v=0.78.2"></script>
+  <script src="chart-history.js?v=0.78.2"></script>
+  <script src="deptmine.js?v=0.78.2"></script>
+  <script src="pageviews.js?v=0.78.2"></script>
+  <script src="front.js?v=0.78.2"></script>
+  <script src="visit.js?v=0.78.2"></script>
+  <script src="rules.js?v=0.78.2"></script>
 </body>
 </html>

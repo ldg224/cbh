@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.78.2 (2026-12-17)
+
+**Changed:**
+- **Eight departments on the front page:** the Lab and Pharmacy join the departments section, now two rows of four. The page's search and link-preview descriptions mention all eight.
+
+Database change: no.
+
 ## 0.78.1 (2026-12-17)
 
 **Changed:**
