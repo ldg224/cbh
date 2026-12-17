@@ -3,7 +3,7 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
-## 0.67.0 (2026-12-17)
+## 0.68.0 (2026-12-17)
 
 **New:**
 - **My Charts.** Nurses, doctors, surgeons and paramedics get a page of every patient they looked after, including patients from other departments, with their average rating and the diagnosis they see most. Star a chart to find it again.
@@ -19,6 +19,17 @@ version number). Newest first. How versions work and how to roll back: `docs/REL
 - A patient's record no longer runs off the right edge on phones.
 
 Database change: yes (0124: `my_charts`, `chart_star`, `dept_progress`, `progress_sign`, `progress_rules_save`, `dept_guides`, `dept_guide_save`, `dept_guide_delete`, `dept_scope_save`, four tables and four rank permissions). The bot has no changes apart from its version number.
+
+## 0.67.0 (2026-12-17)
+
+**New:**
+- **Session posts in Discord have a new look.** Each stage has its own banner and colour: Scheduled, Starting Soon, Live, Ended and Cancelled. Live and Starting Soon gently pulse.
+- **Tags on the banner** show whose session it is: the department, Training or Event.
+
+**Changed:**
+- A finished session's post no longer shows the join code, and a scheduled one no longer has a join button. Pings work as before.
+
+Database change: no. Restart the bot to see the new posts.
 
 ## 0.66.1 (2026-12-17)
 
