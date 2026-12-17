@@ -1,4 +1,4 @@
--- 0125: My Charts, My Progress and Guides (department tabs, deptmine.js).
+-- 0126: My Charts, My Progress and Guides (department tabs, deptmine.js).
 -- 1. Five rank permissions, set per rank in Ranks & Permissions (Directors and owners have them through has_perm):
 --      chart.history_view  open Chart History: every closed case in the department (members keep their own, in My Charts)
 --      progress.sign       see the team's progress and sign requirements off, for people below their own rank

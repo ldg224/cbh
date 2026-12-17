@@ -1,4 +1,4 @@
--- Undo 0125. Deletes stars, sign-offs, requirements, guides and forum questions.
+-- Undo 0126. Deletes stars, sign-offs, requirements, guides and forum questions.
 delete from public.rank_permissions where perm in ('chart.history_view', 'progress.sign', 'progress.manage', 'guides.manage', 'forum.manage');
 alter table public.rank_permissions drop constraint if exists rank_permissions_perm_check;
 alter table public.rank_permissions add constraint rank_permissions_perm_check check (perm in ('dept.view', 'activity.view', 'members.edit', 'history.view',

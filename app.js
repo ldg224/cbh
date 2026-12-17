@@ -117,8 +117,8 @@ async function fetchSession() {
   try {
     const nowIso = new Date().toISOString();
     const [live, next, code] = await Promise.all([
-      sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code').eq('status', 'live').order('started_at', { ascending: false }).limit(1),
-      sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code').eq('status', 'scheduled').gt('scheduled_for', nowIso).order('scheduled_for').limit(5),
+      sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code, kind, department, departments, audience').eq('status', 'live').order('started_at', { ascending: false }).limit(1),
+      sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code, kind, department, departments, audience').eq('status', 'scheduled').gt('scheduled_for', nowIso).order('scheduled_for').limit(5),
       sb.from('settings').select('value').eq('key', 'join_code').maybeSingle(),
     ]);
     return { live: live.data?.[0] || null, next: next.data?.[0] || null, upcoming: next.data || [], code: code.data?.value || null };
@@ -1511,30 +1511,34 @@ function sydneyToday() {
 
 // Sessions page (#directors/sessions, #admin/sessions). 0.15.x redesign (Bravo; owner's choices): a live panel (timer,
 // host, join code, who's on shift), a 7-day calendar, an upcoming list, one form for start / schedule / edit with
-// session types, a Session Ping switch and an optional Discord message, and Session history (Alpha's
+// what it is, whose it is and who can come (0125), one Notes box and a Ping switch, and Session history (Alpha's
 // sessions-history.js, mounted in #sess-history). Back end: migration 0020; the bot does every Discord post.
 const SESSION_TYPES = [
-  { id: 'regular', label: 'Regular session', color: '#0d9488' },
+  { id: 'regular', label: 'Session', color: '#0d9488' },
   { id: 'training', label: 'Training', color: '#3a82d0' },
   { id: 'event', label: 'Event', color: '#e09a00' },
-  { id: 'department', label: 'Department session', color: '#6a4fd6' },
 ];
 // The Chart's floor plans (0095, sessions.chart_map)
 const SESSION_MAPS = [
   { id: 'main', label: 'Main ward', color: '#3a82d0' },
   { id: 'main_er', label: 'Main ward + Emergency', color: '#e5484d' },
 ];
+// A session can belong to several departments (0125): "Lab", "Lab and Nursing", "Lab, Nursing and Medical"
+const sessDepts = (s) => (s.departments && s.departments.length ? s.departments : s.department ? [s.department] : []);
+const deptList = (d) => (d.length > 1 ? `${d.slice(0, -1).join(', ')} and ${d[d.length - 1]}` : d[0] || '');
+const JOINT = '#22579f';
+const deptsColor = (d) => (d.length > 1 ? JOINT : (DEPARTMENTS.find((x) => x.name === d[0]) || {}).color);
 function sessionType(s) {
   const t = SESSION_TYPES.find((x) => x.id === (s.kind || 'regular')) || SESSION_TYPES[0];
-  if (t.id === 'department' && s.department) {
-    const d = DEPARTMENTS.find((x) => x.name === s.department);
-    return { ...t, label: `${s.department} session`, color: d ? d.color : t.color };
-  }
-  return t;
+  const d = sessDepts(s);
+  return d.length ? { ...t, label: `${deptList(d)} ${t.label}`, color: deptsColor(d) || t.color } : t;
 }
+const sessOnly = (s) => (s.audience !== 'department' ? '' : sessDepts(s).length > 1 ? 'These teams only' : `${sessDepts(s)[0]} only`);   // who can come, when it isn't everyone
+// One line for banners and bars: "Lab Training (team only)", "Lab +2 Training"
+const sessName = (s) => { const d = sessDepts(s); return (d.length > 2 ? `${d[0]} +${d.length - 1} ${sessionType({ kind: s.kind }).label}` : sessionType(s).label) + (sessOnly(s) ? ' (team only)' : ''); };
 const sessPlace = (s) => (s.location_kind === 'in_game' && s.location_text ? s.location_text : 'Discord only');
 const sessHosts = (s, extra) => [cleanName(s.host_name || 'staff'), ...(extra[s.id] || []).map((h) => cleanName(h.name || ''))].filter(Boolean);
-const sessTag = (s) => { const t = sessionType(s); return `<span class="ss-tag" style="--t:${t.color}">${esc(t.label)}</span>`; };
+const sessTag = (s) => { const t = sessionType(s); return `<span class="ss-tag" style="--t:${t.color}">${esc(t.label)}</span>${sessOnly(s) ? `<span class="ss-only">${esc(sessOnly(s))}</span>` : ''}`; };
 const sydDate = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(d);   // YYYY-MM-DD
 const sydTime = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
 
@@ -1614,7 +1618,7 @@ async function renderSessions(body) {
     openForm('edit', { row: upcoming.find((u) => String(u.id) === b.dataset.edit) })));
   body.querySelector('#ss-copy')?.addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(code); e.target.textContent = 'Copied'; } catch { /* visible anyway */ } });
   body.querySelector('#ss-end')?.addEventListener('click', async (e) => {
-    if (!confirm('End the live session? The Discord announcement will change to "Session Ended".')) return;
+    if (!confirm('End the live session? Its post in Discord will change to Ended.')) return;
     e.target.disabled = true; e.target.textContent = 'Ending…';
     const { error } = await sb.from('sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', live.id).eq('status', 'live');
     if (error) { e.target.disabled = false; e.target.textContent = 'End session'; return fail("Couldn't end it: " + error.message); }
@@ -1648,16 +1652,19 @@ let sessTicker = null;
 
 // One form for: start now (live), schedule, and edit a scheduled session.
 function sessionForm(slot, mode, opts, ctx) {
-  const row = opts.row || {};
-  const kind = row.kind || 'regular';
+  const row = opts.row || { location_kind: 'in_game', location_text: 'Whole Hospital' };   // Discord only has no join code, so it's a choice
+  const kind = SESSION_TYPES.some((t) => t.id === row.kind) ? row.kind : 'regular';
   const when = row.scheduled_for ? new Date(row.scheduled_for) : null;
   const title = mode === 'live' ? 'Start a session' : mode === 'edit' ? 'Edit session' : 'Schedule a session';
   slot.innerHTML = `<form class="card ss-form" novalidate>
     <div class="ss-form-h"><strong>${title}</strong><button type="button" class="linkish" data-close>Close</button></div>
-    <div class="f"><span>Type</span><div class="ss-types" role="radiogroup">${SESSION_TYPES.map((t) => `
+    <div class="f"><span>What is it?</span><div class="ss-types" role="radiogroup" aria-label="What is it?">${SESSION_TYPES.map((t) => `
       <button type="button" role="radio" aria-checked="${t.id === kind}" class="ss-type${t.id === kind ? ' on' : ''}" data-kind="${t.id}" style="--t:${t.color}"><span class="ss-sw"></span>${esc(t.label)}</button>`).join('')}</div></div>
-    <div class="f ss-dept-f"${kind === 'department' ? '' : ' hidden'}><span>Department</span><div class="ss-types">${DEPARTMENTS.map((d) => `
-      <button type="button" class="ss-type ss-dpt${row.department === d.name ? ' on' : ''}" data-dept="${esc(d.name)}" style="--t:${d.color}"><span class="ss-sw"></span>${esc(d.name)}</button>`).join('')}</div></div>
+    <div class="f"><span>Which departments?</span><div class="ss-types" role="group" aria-label="Which departments?">${[{ name: '', label: 'Whole hospital', color: '#0d9488' }, ...DEPARTMENTS].map((d) => `
+      <button type="button" class="ss-type ss-dpt" data-dept="${esc(d.name)}" style="--t:${d.color}"><span class="ss-sw"></span>${esc(d.label || d.name)}</button>`).join('')}</div></div>
+    <div class="f ss-aud-f" hidden><span>Who can come?</span><div class="ss-types" role="radiogroup" aria-label="Who can come?">
+      <button type="button" role="radio" class="ss-type" data-aud="everyone" style="--t:#0d9488"><span class="ss-sw"></span>Everyone</button>
+      <button type="button" role="radio" class="ss-type" data-aud="department"><span class="ss-sw"></span><span data-aud-l></span></button></div></div>
     ${mode !== 'live' ? `<div class="f-row">
       <label class="f"><span>Date</span><input type="date" name="date" value="${esc(opts.date || (when ? sydDate(when) : sydneyToday()))}" min="${sydneyToday()}"></label>
       <label class="f"><span>Time (Sydney)</span><input type="time" name="time" step="300" value="${when ? sydTime(when) : '19:00'}"></label></div>` : ''}
@@ -1672,23 +1679,36 @@ function sessionForm(slot, mode, opts, ctx) {
     <div class="f"><span>Co-hosts <em>(optional)</em></span><div class="ss-hosts" data-hosts></div>
       <select name="addhost"><option value="">Add a co-host…</option>${ctx.people.slice().sort((a, b) => cleanName(a.display_name).localeCompare(cleanName(b.display_name)))
         .map((p) => `<option value="${esc(p.discord_id)}">${esc(cleanName(p.display_name))}</option>`).join('')}</select></div>
-    <label class="f"><span>Note <em>(optional, shown on the website)</em></span><input name="note" maxlength="200" value="${esc(row.note || '')}" placeholder="e.g. All departments welcome"></label>
-    <label class="f"><span>Discord message <em>(optional)</em></span><textarea name="announcement" rows="2" maxlength="500" placeholder="Leave empty to use the note">${esc(row.announcement || '')}</textarea></label>
+    <label class="f"><span>Notes <em>(optional, shown on the website and in Discord)</em></span><textarea name="note" rows="4" maxlength="500" placeholder="e.g. Mass casualty roleplay. Bring your pager.">${esc(row.note || '')}</textarea></label>
     <label class="ss-switch"><input type="checkbox" name="ping"${row.ping === false ? '' : ' checked'}><span class="ss-knob" aria-hidden="true"></span>
-      <span>Ping <strong>Session Ping</strong> ${mode === 'live' ? 'in the announcement' : 'in the 15-minute reminder and when it starts'}${mode === 'live' ? '' : ' (hosts are always pinged in the reminder)'}</span></label>
+      <span>Ping <strong data-ping-who></strong> ${mode === 'live' ? 'in the announcement' : 'in the 15-minute reminder and when it starts'}${mode === 'live' ? '' : ' (hosts are always pinged in the reminder)'}</span></label>
     <p class="error" data-err hidden></p>
     <div class="f-actions"><button type="button" class="linkish" data-close>Cancel</button>
       <button class="refresh" type="submit">${mode === 'live' ? 'Start session' : mode === 'edit' ? 'Save changes' : 'Schedule'}</button></div>
   </form>`;
   const f = slot.querySelector('form');
-  let k = kind, dept = row.department || null;
+  let k = kind, depts = [...sessDepts(row)];
   const err = (m) => { const e = f.querySelector('[data-err]'); e.textContent = m; e.hidden = false; };
   f.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { slot.innerHTML = ''; }));
   f.querySelectorAll('.ss-type[data-kind]').forEach((b) => b.addEventListener('click', () => {
     k = b.dataset.kind;
     f.querySelectorAll('.ss-type[data-kind]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
-    f.querySelector('.ss-dept-f').hidden = k !== 'department';
+    drawAud();
   }));
+  // Who can come: training for departments starts as only them, anything else as everyone, until someone picks.
+  let aud = mode === 'edit' ? (row.audience || 'everyone') : null;
+  const audience = () => (!depts.length ? 'everyone' : aud || (k === 'training' ? 'department' : 'everyone'));
+  function drawAud() {
+    const a = audience(), names = deptList(depts);
+    f.querySelectorAll('.ss-dpt').forEach((x) => { const on = x.dataset.dept ? depts.includes(x.dataset.dept) : !depts.length; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    f.querySelector('.ss-aud-f').hidden = !depts.length;
+    f.querySelector('[data-aud-l]').textContent = depts.length > 2 ? `These ${depts.length} departments only` : `${names} only`;
+    f.querySelector('[data-aud="department"]').style.setProperty('--t', deptsColor(depts) || JOINT);
+    f.querySelectorAll('[data-aud]').forEach((x) => { x.classList.toggle('on', x.dataset.aud === a); x.setAttribute('aria-checked', x.dataset.aud === a); });
+    f.querySelector('[data-ping-who]').textContent = a === 'department' ? names : depts.length ? `Session Ping${depts.length > 1 ? ',' : ' and'} ${names}` : 'Session Ping';
+  }
+  f.querySelectorAll('[data-aud]').forEach((b) => b.addEventListener('click', () => { aud = b.dataset.aud; drawAud(); }));
+  drawAud();
   let loc = row.location_kind || 'discord';
   f.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => {
     loc = b.dataset.loc;
@@ -1722,14 +1742,14 @@ function sessionForm(slot, mode, opts, ctx) {
   f.elements.host?.addEventListener('change', drawHosts);
   drawHosts();
   f.querySelectorAll('.ss-dpt').forEach((b) => b.addEventListener('click', () => {
-    dept = b.dataset.dept; f.querySelectorAll('.ss-dpt').forEach((x) => x.classList.toggle('on', x === b));
+    const d = b.dataset.dept;   // Whole hospital clears the rest; picking the last one off goes back to it
+    depts = !d ? [] : depts.includes(d) ? depts.filter((x) => x !== d) : [...depts, d];
+    drawAud();
   }));
   f.onsubmit = async (e) => {
     e.preventDefault();
-    if (k === 'department' && !dept) return err('Pick the department.');
     const v = (n) => (f.elements[n] ? f.elements[n].value.trim() : '');
-    const data = { kind: k, department: k === 'department' ? dept : null, note: v('note') || null,
-      announcement: v('announcement') || null, ping: f.elements.ping.checked,
+    const data = { kind: k, departments: depts, audience: audience(), note: v('note') || null, ping: f.elements.ping.checked,
       location_kind: loc, location_text: loc === 'in_game' ? v('location_text') : null,
       chart_map: loc === 'in_game' ? map : 'main' };
     if (loc === 'in_game' && !data.location_text) return err('Type where in the game the session is.');
@@ -1786,10 +1806,10 @@ function buildSessionBanner(sess) {
   const banner = $('session'), label = $('session-label'), status = $('session-status');
   banner.classList.toggle('is-live', !!live);
   if (live) {
-    label.textContent = 'Session live now';
+    label.textContent = `${sessName(live)} live now`;
     status.textContent = [live.host_name && `Hosted by ${live.host_name}`, live.started_at && `since ${new Date(live.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`].filter(Boolean).join(' · ');
   } else if (next) {
-    label.textContent = 'Next session';
+    label.textContent = `Next ${sessDepts(next).length ? sessName(next) : sessName(next).toLowerCase()}`;
     status.textContent = [whenAhead(next.scheduled_for), next.host_name && `with ${next.host_name}`].filter(Boolean).join(' · ');
   } else {
     label.textContent = 'Maple Hospital server';

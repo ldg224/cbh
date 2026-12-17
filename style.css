@@ -1056,8 +1056,9 @@ a.refresh, a.ghost { display: inline-flex; align-items: center; border-radius: 8
 /* ===== Sessions page (Bravo, 0.15.x redesign). Scoped to .pg-sess. ===== */
 .pg-sess { min-width: 0; max-width: 100%; }
 .pg-sess > * { min-width: 0; }
-.pg-sess .ss-tag { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+.pg-sess .ss-tag { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
   color: color-mix(in srgb, var(--t) 62%, #0b1e4a); background: color-mix(in srgb, var(--t) 13%, #fff); border: 1px solid color-mix(in srgb, var(--t) 45%, #fff); }
+.pg-sess .ss-only { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text); background: var(--raised); border: 1px solid var(--line); }
 .pg-sess .ss-live { position: relative; overflow: hidden; padding: 22px 24px; margin-bottom: 18px; }
 .pg-sess .ss-live::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #16b364, var(--t)); }
 .pg-sess .ss-live-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1094,6 +1095,7 @@ a.refresh, a.ghost { display: inline-flex; align-items: center; border-radius: 8
 .pg-sess .ss-form { display: grid; gap: 14px; }
 .pg-sess .ss-form-h { display: flex; align-items: center; justify-content: space-between; }
 .pg-sess .ss-form-h strong { font-size: 17px; font-weight: 800; }
+.pg-sess .ss-sub, .pg-sess .ss-meta, .sh-hnote { white-space: pre-line; overflow-wrap: anywhere; }
 .pg-sess .ss-types { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .pg-sess .ss-type { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 10px; background: #fff; border: 1px solid var(--line);
   color: var(--text); font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; }

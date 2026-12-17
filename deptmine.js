@@ -1,4 +1,4 @@
-// My Charts, My Progress and Guides: three department tabs (dept.js DEPT_TABS hook). Database: migration 0125.
+// My Charts, My Progress and Guides: three department tabs (dept.js DEPT_TABS hook). Database: migration 0126.
 //   My Charts    the person's own closed cases in any department, with private stars. Seniors check everyone's on Chart
 //                History (rank permission chart.history_view). The record shown is Chart History's (window.chartRecord).
 //   My Progress  what the next rank needs. Finishing it never changes a rank: people decide. Ranks with progress.sign see

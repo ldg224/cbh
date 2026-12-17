@@ -15,7 +15,7 @@
 .sh-hwhen span { white-space: nowrap; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sh-hmain { display: grid; gap: 4px; min-width: 0; }
 .sh-hline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sh-htag { --c: #2ed3c6; font-size: 11.5px; font-weight: 700; color: var(--text); border-radius: 999px; padding: 2px 10px; white-space: nowrap;
+.sh-htag { --c: #2ed3c6; font-size: 11.5px; font-weight: 700; color: var(--text); border-radius: 999px; padding: 2px 10px;
   background: color-mix(in srgb, var(--c) 18%, #fff); border: 1px solid color-mix(in srgb, var(--c) 55%, #fff); }
 .sh-hhost { font-size: 13.5px; font-weight: 600; }
 .sh-hnote { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

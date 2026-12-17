@@ -3,7 +3,7 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
-## 0.68.0 (2026-12-17)
+## 0.69.0 (2026-12-17)
 
 **New:**
 - **My Charts.** Nurses, doctors, surgeons and paramedics get a page of every patient they looked after, including patients from other departments, with their average rating and the diagnosis they see most. Star a chart to find it again.
@@ -20,7 +20,25 @@ version number). Newest first. How versions work and how to roll back: `docs/REL
 **Fixed:**
 - A patient's record no longer runs off the right edge on phones.
 
-Database change: yes (0125: My Charts, progress, guides and forum functions, six tables and five rank permissions). Restart the bot for the forum posts.
+Database change: yes (0126: My Charts, progress, guides and forum functions, six tables and five rank permissions). Restart the bot for the forum posts.
+
+## 0.68.0 (2026-12-17)
+
+**New:**
+- **Sessions can be for everyone or only for certain departments.** A department-only session is posted in that department's own channel, pings only its ranks, and is seen on the website only by that department, the hosts and people who run sessions. It never shows on the front page, and patient check-in stays closed.
+- **Several departments can run a session together.** Each one is pinged, and a department-only session is posted in each of their channels.
+- **Banners are led by the department**, in its colour. Joint sessions blend the colours of every department in them.
+
+**Changed:**
+- The session form asks what it is (Session, Training or Event), which departments, and who can come. Training for departments starts as only them.
+- One Notes box, shown on the website and in Discord, replaces the separate note and Discord message.
+- New sessions start as In game, Whole Hospital. A Discord-only session's post no longer shows the join code or button.
+- If who a planned session is for changes, its post moves to the right channel. That can't change once it's live.
+
+**Removed:**
+- The pulsing banners. All banners are still images.
+
+Database change: yes (0125). Restart the bot.
 
 ## 0.67.1 (2026-12-17)
 

@@ -47,7 +47,7 @@ Staff only see these for their own departments (execs see all):
 - applications to review (forms whose `review_team` they lead)
 - starting a shift (`shift_start`: only in their own departments)
 
-### My Charts, Progress and Guides (0125)
+### My Charts, Progress and Guides (0126)
 - **My Charts:** only the person's own closed patients, in any department. Stars are private to them.
 - **Chart History:** every closed patient in the department, for ranks with `chart.history_view` (owner, 17 Dec 2026: "for seniors to check everyone"). Directors and owners always have it.
 - **Progress:** everyone in the department sees the requirements and their own progress. Ranks with `progress.sign` see and sign off people below their own rank, never themselves. `progress.manage` sets the requirements. Nothing here changes a rank.
