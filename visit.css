@@ -176,3 +176,6 @@ html.visit-on .fp-head-login, html.visit-on #who { display: none; }
 .vw-foot { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .vw-needle { transition: none; } }
 @media (max-width: 420px) { .vw-grid { grid-template-columns: minmax(0, 1fr); } .vw-svg { max-width: 220px; } }
+/* Players in the server right now (0.78.1) */
+.vp-players { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.vp-players::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 3px rgba(34, 160, 107, .16); }

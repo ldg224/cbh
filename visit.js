@@ -48,7 +48,7 @@
     if (!code) return '';
     const url = typeof robloxJoinUrl === 'function' ? robloxJoinUrl(code) : 'https://www.roblox.com/games/8704997000/Maple-Hospital';
     return `<div class="vp-join"><a class="vp-btn vp-teal" href="${e(url)}" target="_blank" rel="noopener">Join game</a>
-      <div class="vp-code"><span>Or type the join code in Maple Hospital</span><b>${e(code)}</b><button type="button" class="vp-btn vp-ghost vp-sm" data-vcopy="${e(code)}">Copy</button></div></div>`; };
+      <div class="vp-code"><span>Or type the join code in Maple Hospital</span><b>${e(code)}</b>${h && h.in_game && Number.isInteger(h.in_game.count) ? `<span class="vp-players">${h.in_game.count} in game</span>` : ''}<button type="button" class="vp-btn vp-ghost vp-sm" data-vcopy="${e(code)}">Copy</button></div></div>`; };
   const discordBtn = (label = 'Join our Discord') => `<a class="vp-btn vp-discord" href="${e(discordUrl())}" target="_blank" rel="noopener">${label}</a>`;
   const shell = (inner, wide) => `<div class="vp-wrap${wide ? ' wide' : ''}"><a class="vp-back" href="#">CareBeyond Hospital</a>${inner}</div>`;
   const state = (title, body, extra = '', icon = '') => `<section class="vp-card vp-state">${icon.startsWith('place:') ? `<span class="vp-place" aria-hidden="true">${nth(+icon.slice(6))}</span>` : icon ? `<span class="vp-ic ${icon}" aria-hidden="true"></span>` : ''}<h1>${title}</h1>${body ? `<p>${body}</p>` : ''}${extra}</section>`;

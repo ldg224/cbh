@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.78.1 (2026-12-17)
+
+**Changed:**
+- **Players in game on the check-in page:** the join code box on the public check-in page shows how many people are in game, like the front page.
+
+Database change: no.
+
 ## 0.78.0 (2026-12-17)
 
 **New:**
