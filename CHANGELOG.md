@@ -3,6 +3,14 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.69.1 (2026-12-17)
+
+**Changed:**
+- A session now has one post in Discord at a time. Starting Soon replaces the Scheduled post 15 minutes before, and Live replaces Starting Soon. Before, all of them stayed up.
+- Changing or cancelling a session in its last 15 minutes updates the Starting Soon post.
+
+Database change: no. Restart the bot.
+
 ## 0.69.0 (2026-12-17)
 
 **New:**
