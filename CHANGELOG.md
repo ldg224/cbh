@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.67.1 (2026-12-17)
+
+**Fixed:**
+- Editing a scheduled session's Discord message now updates its post in Discord. The message shows on the Scheduled and Starting Soon posts too, not only once the session is live. If it's empty, the note is used.
+
+Database change: yes (0124). Restart the bot.
+
 ## 0.67.0 (2026-12-17)
 
 **New:**
