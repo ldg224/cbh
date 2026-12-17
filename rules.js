@@ -56,7 +56,7 @@
     };
     requestAnimationFrame(() => go(0));
   }
-  window.cbhRules = { html, mark };
+  window.cbhRules = { html, mark, sections: RULES };   // sections: Mod actions' quick reasons (cases.js)
 
   // The public page (logged out only). While the login is still being checked (html.has-session), wait for app.js.
   const host = document.getElementById('rules-page');

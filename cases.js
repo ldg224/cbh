@@ -14,7 +14,10 @@ const MA_TYPES = [
   { id: 'kick', label: 'Kicks' }, { id: 'ban', label: 'Bans' }, { id: 'unban', label: 'Unbans' }, { id: 'note', label: 'Notes' },
 ];
 const MA_SOURCE = { discord: 'Discord', website: 'Discord', in_game: 'In game' };
-const MA_REASONS = ['Spam / flooding', 'Disrespect / harassment', 'Inappropriate content', 'Breaking roleplay / trolling'];
+// Quick reasons = the Hospital Policy (rules.js, 0.75.0): Discord rules for Discord actions, in-game rules for in-game
+// records. Picking one adds "HP-104 No Advertising" to the reason; the bot's DM then links to that rule.
+const MA_REASONS = (where) => ((window.cbhRules?.sections || []).find((x) => x.id === (where === 'in_game' ? 'game' : 'discord'))?.rules || [])
+  .map(([code, title]) => ({ code, title, text: `${code} ${title}` }));
 const MA_ACTION_INFO = {
   warn: { label: 'Warn', blurb: 'Sends them a warning by DM and records it.' },
   timeout: { label: 'Timeout', blurb: 'They can’t talk or react for a while.' },
@@ -454,7 +457,7 @@ function openCasePanel(preset, onDone) {
         : `Record: ${MA_ACTION_INFO[s.action].label.toLowerCase()} ${nm} in Maple Hospital${s.action === 'ban' && +s.gameLen > 0 ? ` for ${esc(s.gameLen)} minutes` : ''}.`;
       bodyEl.innerHTML = `<div id="map-hcard">${historyCard()}</div>
         <div id="map-hint">${hint()}</div>
-        <div class="f"><span>Quick reasons</span><div class="ma-lens">${MA_REASONS.map((r) => `<button type="button" class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
+        <div class="f"><span>Rule broken</span><div class="ma-lens ma-rules">${MA_REASONS(s.where).map((r) => `<button type="button" class="chip" data-r="${esc(r.text)}"><b>${esc(r.code)}</b> ${esc(r.title)}</button>`).join('')}</div></div>
         <label class="f"><span>Reason</span><textarea id="map-why" rows="4" maxlength="1000" placeholder="What happened? This is shown to staff${s.where === 'discord' && ['warn', 'timeout', 'kick', 'ban'].includes(s.action) ? ' and sent to them by DM' : ''}.">${esc(s.reason)}</textarea><span class="field-note" id="map-count">${s.reason.length} / 1000</span></label>
         <div class="ma-review${MA_ACTION_INFO[s.action].strong ? ' strong' : ''}"><span class="ma-plabel">Review</span><strong>${summary}</strong></div>
         <p class="error" id="map-err" hidden></p>`;

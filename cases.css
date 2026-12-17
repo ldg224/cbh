@@ -183,3 +183,7 @@
 .face-xl { width: 88px; height: 88px; font-size: 30px; border: 3px solid var(--teal); box-shadow: 0 0 0 3px #fff, 0 0 14px 4px rgba(46, 211, 198, .35); }
 .ma-meta .face-xs { margin-right: -2px; }
 @media (max-width: 560px) { .ma-row .face-m { width: 32px; height: 32px; font-size: 13px; } }
+/* Rule broken (0.75.0): the Hospital Policy as quick reasons, code first. */
+.ma-rules .chip { text-align: left; }
+.ma-rules .chip b { font-weight: 700; color: var(--blue-deep); font-variant-numeric: tabular-nums; margin-right: 3px; }
+.ma-rules .chip:hover b { color: var(--blue); }

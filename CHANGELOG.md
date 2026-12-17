@@ -3,6 +3,18 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.75.0 (2026-12-17)
+
+**New:**
+- **Rules as reasons in Mod actions:** step 3 of New action lists the rules, HP-101 to HP-107 for Discord and HP-201 to HP-205 in game. Picking one adds it to the reason, for example "HP-104 No Advertising".
+- **The member's direct message links to the rule:** when a warning, timeout, kick or ban names a rule, the message has a "Read HP-104" button that opens that rule on the website.
+- The rules post in #hospital-policy has a Read on the Website button.
+
+**Fixed:**
+- The Verified badge on the website now comes from Member (Verified). It was still tied to the old Verified role, which was deleted. Applications can no longer give Member (Verified); only verifying does.
+
+Database change: no. Restart the bot.
+
 ## 0.74.0 (2026-12-17)
 
 **New:**
