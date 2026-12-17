@@ -162,7 +162,7 @@
       <button class="dt-btn dt-drawer" type="button" data-desk="drawer" aria-label="Open the menu" aria-controls="desk-side" aria-expanded="${document.body.classList.contains('desk-open')}"><span style="${icon('menu')}"></span>${waiting ? `<span class="ds-n dt-dot">${waiting}</span>` : ''}</button>
       ${brand}
       <button class="dt-search" type="button" data-desk="search" aria-label="Search"><span class="dt-si" style="${icon('search')}" aria-hidden="true"></span><span class="dt-st">Search or do anything</span><kbd>/</kbd></button>
-      ${live || (s && s.next) ? `<div class="dt-live${live ? ' on' : ''}"><span class="dt-ld" aria-hidden="true"></span><span class="dt-lt">${live ? 'Session live' : esc('Next session ' + whenAhead(s.next.scheduled_for))}${code ? ` · <b>${esc(code)}</b>` : ''}</span>${live && code && typeof joinGameBtn === 'function' ? joinGameBtn(code, 'dt-join') : ''}</div>` : ''}
+      ${live || (s && s.next) ? `<div class="dt-live${live ? ' on' : ''}"><span class="dt-ld" aria-hidden="true"></span><span class="dt-lt">${esc(live ? sessName(live) + ' live' : `Next ${sessDepts(s.next).length ? sessName(s.next) : sessName(s.next).toLowerCase()} ` + whenAhead(s.next.scheduled_for))}${code ? ` · <b>${esc(code)}</b>` : ''}</span>${live && code && typeof joinGameBtn === 'function' ? joinGameBtn(code, 'dt-join') : ''}</div>` : ''}
       ${canShift ? `<button class="dt-clock${shift ? ' end' : ''}" type="button" data-desk="clock"><span class="dt-cd" aria-hidden="true"></span>${shift ? `<span class="dt-time" data-dt-time aria-label="Time on shift">${shiftTimeTxt()}</span>${Date.now() < endArmed ? 'Tap again to end' : 'End shift'}` : 'Start shift'}</button>` : ''}
       ${window.execReal ? `<button class="dt-exec${window.execViewOn() ? ' on' : ''}" type="button" role="switch" data-desk="exec" aria-checked="${window.execViewOn()}" title="${window.execViewOn() ? 'Executive view is on: you see everything. Turn it off to see the site as your own ranks.' : 'Executive view is off: you see the site as your own ranks. Turn it on to see everything.'}"><span class="dt-exsw" aria-hidden="true"></span><span class="dt-exl">Exec</span></button>` : ''}
       <button class="dt-you" type="button" data-desk="you" aria-label="You: ${esc(name)}" aria-expanded="${wasOpen}" aria-haspopup="true"><span class="ds-av ${state}">${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="ds-ini">${esc(ini)}</span>`}</span></button>
@@ -178,7 +178,7 @@
   function sessionCard() {
     const s = typeof currentSession !== 'undefined' ? currentSession : null, live = s && s.live, next = s && s.next;
     const code = (typeof joinCode !== 'undefined' && joinCode) || (s && s.code) || '';
-    const head = live ? 'Session live' : next ? 'Next session' : 'Maple Hospital';
+    const head = live ? esc(sessName(live)) + ' live' : next ? 'Next ' + esc(sessDepts(next).length ? sessName(next) : sessName(next).toLowerCase()) : 'Maple Hospital';
     const meta = live ? (live.host_name ? 'Hosted by ' + cleanName(live.host_name) : '') : next ? whenAhead(next.scheduled_for) : '';
     return `<div class="ds-session${live ? ' live' : ''}"><div class="ds-srow"><span class="ds-live">${head}</span>${meta ? `<span class="ds-smeta" style="margin-left:auto">${esc(meta)}</span>` : ''}</div>
       ${code ? `<div class="ds-srow"><span class="ds-smeta">Join code</span><span class="ds-code">${esc(code)}</span><button class="ds-mini" type="button" data-desk="copy">Copy</button></div>

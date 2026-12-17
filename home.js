@@ -440,7 +440,7 @@ function drawLive() {
   const since = live.started_at ? new Date(live.started_at) : null;
   const byDept = Object.entries(on.by_dept || {}).filter(([, v]) => v).map(([k, v]) => `${k === 'Community Engagement' ? 'CE' : k === 'Administration' ? 'Admin' : k} ${v}`).join(' · ');
   el.innerHTML = `<section class="h-live" aria-label="Session active">
-    <div class="h-live-head"><span class="h-live-tag"><span class="h-live-dot"></span>SESSION ACTIVE</span>
+    <div class="h-live-head"><span class="h-live-tag"><span class="h-live-dot"></span>${esc(sessName(live).toUpperCase())} ACTIVE</span>
       <span class="h-live-meta">Hosted by ${esc(live.host_name || 'staff')}${since ? ` · since ${since.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · <span data-tick="sess-len">${hrs((Date.now() - since) / 1000)}</span>` : ''}</span>
       ${canSee('sessions') ? `<a class="h-live-link" href="${canSee('director') ? '#directors/sessions' : '#admin/sessions'}">Session details</a>` : ''}</div>
     <div class="h-live-grid">
@@ -456,7 +456,7 @@ function drawLive() {
 // glance away. The bold Session active block above takes over while a session is live.
 function drawIdle(el, h, s) {
   const code = s.code || joinCode;
-  const sessText = s.next ? `Next session ${esc(whenAhead(s.next.scheduled_for))}${s.next.host_name ? ' with ' + esc(s.next.host_name) : ''}` : 'No session running';
+  const sessText = s.next ? `Next ${esc(sessDepts(s.next).length ? sessName(s.next) : sessName(s.next).toLowerCase())} ${esc(whenAhead(s.next.scheduled_for))}${s.next.host_name ? ' with ' + esc(s.next.host_name) : ''}` : 'No session running';
   const sessHref = canSee('sessions') ? (canSee('director') ? '#directors/sessions' : '#admin/sessions') : '';
   el.innerHTML = `<section class="h-idle" aria-label="Session and shift">
       <div class="h-idle-part"><span class="h-plabel-d"><span class="h-idle-dot${s.next ? ' next' : ''}"></span>SESSION</span>

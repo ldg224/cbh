@@ -6,7 +6,7 @@
 // No timers: like every page, it never redraws by itself.
 (function () {
   const KIND = {
-    regular: { label: 'Regular session', color: '#2ed3c6' },
+    regular: { label: 'Session', color: '#2ed3c6' },
     training: { label: 'Training', color: '#3a82d0' },
     event: { label: 'Event', color: '#e09a00' },
   };
@@ -31,11 +31,10 @@
     return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
   };
   function tag(s) {
-    if (s.kind === 'department') {
-      const d = (typeof DEPARTMENTS !== 'undefined' ? DEPARTMENTS : []).find((x) => x.name === s.department);
-      return { label: `${s.department || 'Department'} session`, color: d ? d.color : '#5c72ff' };
-    }
-    return KIND[s.kind] || KIND.regular;
+    const k = KIND[s.kind] || KIND.regular;
+    const d = sessDepts(s);
+    if (!d.length) return k;
+    return { label: `${deptList(d)} ${k.label}${s.audience === 'department' ? ' (team only)' : ''}`, color: deptsColor(d) || '#5c72ff' };
   }
   // Photos straight from session_history (no lookups); initials when there's no photo.
   const faceOf = (p) => `<span class="face face-s${p.avatar_url ? ' has-img' : ''}" title="${esc(cleanName(p.name || ''))}">`
