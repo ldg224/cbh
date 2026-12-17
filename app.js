@@ -405,8 +405,9 @@ function onSession(session) {
   document.documentElement.classList.remove('has-session');   // the front page's early guess (index.html) is settled
   const user = session && session.user;
   const id = user ? user.id : null;
-  if (id === currentUserId) return;
+  if (id === currentUserId) { window.rulesSync?.(); return; }
   currentUserId = id;
+  window.rulesSync?.();   // the public Hospital Policy page (rules.js) shows only while logged out
   shownSig = null;
   $('signed-out').hidden = !!user;
   $('signed-in').hidden = !user;

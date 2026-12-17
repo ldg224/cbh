@@ -486,9 +486,8 @@ function dvRedirect() {
   return false;
 }
 
-// Rules & info: the rules (still being written) and the Discord commands.
+// Rules & info: the hospital rules (rules.js, 0.73.0) and the Discord commands.
 LIVE.rules = (body) => {
-  body.innerHTML = `<div class="card building-note"><span class="t-ico" style="--c:#3a82d0;--icon:${iconUrl('book')}" aria-hidden="true"></span>
-      <div class="case-main"><strong>The hospital rules are being written</strong><span class="muted small-meta">They'll be here soon.</span></div></div>
-    <h2 class="dv-sec">Discord Commands</h2>${commandsPage()}`;
+  body.innerHTML = `${window.cbhRules ? cbhRules.html() : ''}<h2 class="dv-sec">Discord Commands</h2>${commandsPage()}`;
+  window.cbhRules?.mark(body);
 };

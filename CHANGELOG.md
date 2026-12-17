@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.73.0 (2026-12-17)
+
+**New:**
+- **The rules are on the website:** the same Hospital Policy as #hospital-policy in Discord, HP-101 to HP-107 (Discord) and HP-201 to HP-205 (in game). Anyone can read them at `#rules`, logged in or not, and every page links to them at the bottom.
+- **Rules & Info** now shows the rules above the bot commands, instead of "being written".
+- A link to one rule (for example `#rules/HP-203`) scrolls to it and highlights it.
+
+Database change: no. No bot restart needed.
+
 ## 0.72.0 (2026-12-17)
 
 **New:**

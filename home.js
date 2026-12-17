@@ -23,7 +23,7 @@ const TOOL_BLURB = {
   roster: 'Everyone, by department', 'admin/applications': 'Read and decide', review: 'Read and decide',
   'directors/sessions': 'Start or schedule', 'admin/sessions': 'Start or schedule', shifts: 'Clock in and out',
   'exec/reports': 'Hours, sessions and mod actions', 'exec/announce': 'Post to Discord', 'exec/settings': 'Join code, auto-end',
-  rules: 'Policy and what each rank does', contact: 'Talk to a team', apply: 'Join a team', commands: 'The bot’s commands',
+  rules: 'Hospital Policy and the bot commands', contact: 'Talk to a team', apply: 'Join a team', commands: 'The bot’s commands',
 };
 const SEARCH_WORDS = {
   'admin/cases': 'warn timeout kick ban unban moderation punish', 'admin/records': 'profile history user lookup person warnings',
