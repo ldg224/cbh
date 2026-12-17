@@ -3,6 +3,14 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.72.0 (2026-12-17)
+
+**New:**
+- **Application posts in Discord have a new look:** one short card per application, with the department's banner, who applied, the stage and the decision. The answers stay on the website.
+- **New messages for applicants** when they're accepted or not accepted. It only says roles are coming if some were given.
+
+Database change: no. Restart the bot.
+
 ## 0.71.0 (2026-12-17)
 
 **New:**
