@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.71.0 (2026-12-17)
+
+**New:**
+- **Meeting posts in Discord have a new look**, with the department's own banner, the agenda, when and where it is, and a button to the voice channel.
+- **One post at a time:** Scheduled, Starting Soon, Live, then Ended. Each new one replaces the last. A meeting moved to another time shows New Time.
+- **Meetings start by themselves** at their time unless they're moved or cancelled. Start still works for starting early.
+
+Database change: no. Restart the bot.
+
 ## 0.70.1 (2026-12-17)
 
 **Fixed:**
