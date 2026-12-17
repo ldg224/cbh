@@ -72,16 +72,18 @@
     const outsider = !access.exec && !inMyDept(d.name);
     const base = `#directors/${d.id}`, pc = pageCounts(d), cnt = (k) => pc[k] || {};
     const ext = (window.DEPT_TABS || []).filter((x) => { try { return x.show(d.name); } catch { return false; } });
-    const extItem = (x, grp) => ({ href: `${base}/${x.id}`, label: x.label, icon: x.icon || (x.id === 'applications' ? 'resume' : x.id === 'courses' ? 'graduation-cap' : 'clipboard'), tab: x.id, grp, ...cnt(x.id) });
+    const extItem = (x, grp) => ({ href: `${base}/${x.id}`, label: x.labelFor?.(d.name) || x.label, icon: x.icon || (x.id === 'applications' ? 'resume' : x.id === 'courses' ? 'graduation-cap' : 'clipboard'), tab: x.id, grp, ...cnt(x.id) });
     const one = (id, grp) => ext.filter((x) => x.id === id && !x.tool).map((x) => extItem(x, grp));
     const has = (id) => ext.some((x) => x.id === id && !x.tool);
-    const KNOWN = ['roster', 'shifts', 'events', 'courses', 'applications', 'sessions', 'tickets'];
+    const KNOWN = ['my-charts', 'progress', 'guides', 'roster', 'shifts', 'events', 'courses', 'applications', 'sessions', 'tickets'];
     return [
       !outsider && (member || seeDept) && { href: base, label: 'Overview', icon: 'home', tab: 'overview', grp: 'main' },
+      ...(outsider ? [] : [...one('my-charts', 'main'), ...one('progress', 'main')]),
       !outsider && (has('roster') || seeDept || editM || seeAct) && { href: base + '/roster', label: 'Roster', icon: 'people', tab: 'roster', grp: 'main', ...cnt('roster') },
       ...(outsider ? [] : one('shifts', 'main')),
       (has('events') || meet) && { href: base + '/events', label: 'Events', icon: 'calendar', tab: 'events', grp: 'main', ...cnt('events') },
       ...one('courses', 'main'),
+      ...one('guides', 'main'),
       (seeDept || can('courses.manage') || can('courses.assess')) && !ext.some((x) => x.id === 'courses') && { href: base + '/courses', label: 'Courses', icon: 'graduation-cap', tab: 'courses', grp: 'main', tag: 'Soon' },
       ...one('applications', 'lead'), ...one('sessions', 'lead'), ...one('tickets', 'lead'),
       ...ext.filter((x) => !x.tool && !KNOWN.includes(x.id)).map((x) => extItem(x, 'lead')),

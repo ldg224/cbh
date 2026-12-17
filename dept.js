@@ -162,7 +162,7 @@ async function renderDept(body, tool) {
       <span class="st ${DP_ST_CLASS[c.status] || ''}">${esc(DP_STATUS[c.status] || c.status)}</span></div>`;
 
   // ---------- banner + tabs ----------
-  const ext = (id) => window.DEPT_TABS.filter((x) => !x.tool && x.id === id && dpShows(x, dept)).map((x) => ({ id: x.id, label: x.label, ext: x }));
+  const ext = (id) => window.DEPT_TABS.filter((x) => !x.tool && x.id === id && dpShows(x, dept)).map((x) => ({ id: x.id, label: x.labelFor?.(dept) || x.label, ext: x }));
   // 0.33.0 (owner): one inner menu, the same on phones (these tabs) and computers (desk.js deptPages).
   //   Main: Overview, Roster, Shifts, Events, Courses. Leaders: Applications, Sessions, Tickets, Manage. Then the
   //   Administration Hospital Tools. Members folded into Roster (leaders get its edit controls there), Meetings into
@@ -175,7 +175,7 @@ async function renderDept(body, tool) {
     // History for history.view, and for members.edit (they clear failed changes there); the rest for the Director.
     manage: [...(seeHist || editM ? [['history', 'History']] : []), ...(director ? [['ranks', 'Ranks & Permissions']] : [])],
   };
-  const KNOWN = ['roster', 'shifts', 'events', 'courses', 'applications', 'sessions', 'tickets'];
+  const KNOWN = ['my-charts', 'progress', 'guides', 'roster', 'shifts', 'events', 'courses', 'applications', 'sessions', 'tickets'];
   // Nobody gets a department they're not in (owner, 0.33.0); executives see every department. Someone outside it who
   // holds a permission there keeps the department, but only the pages that permission opens (no Overview, Roster or
   // Shifts): Hospital Tools for hosp.*, Courses for courses.assess, and so on (Charlie, 19 Nov 2026).
@@ -189,12 +189,14 @@ async function renderDept(body, tool) {
   const mainTabs = [
     ...(outsider ? [] : [
       ...(seeDept || member ? [{ id: 'overview', label: 'Overview' }] : []),
+      ...ext('my-charts'), ...ext('progress'),
       ...(memberList || rosterExt ? [{ id: 'roster', label: 'Roster' }] : []),
       ...ext('shifts'),
     ]),
     ...(SECS.events.length ? [{ id: 'events', label: 'Events' }] : []),
     // Courses: a placeholder until a page registers DEPT_TABS id 'courses' (courses.js), which then replaces it.
     ...ext('courses'),
+    ...ext('guides'),
     ...((seeDept || can('courses.manage') || can('courses.assess')) && !window.DEPT_TABS.some((x) => x.id === 'courses') ? [{ id: 'courses', label: 'Courses', soon: true }] : []),
   ];
   const TABS = [
@@ -204,7 +206,7 @@ async function renderDept(body, tool) {
   ];
   // Old links and remembered tabs land on the page that took them over (0.33.0).
   const ALIAS = { members: ['roster', ''], meetings: ['events', 'meetings'], history: ['manage', 'history'], ranks: ['manage', 'ranks'] };
-  const resolve = (id, sub) => (ALIAS[id] ? [ALIAS[id][0], sub || ALIAS[id][1]]
+  const resolve = (id, sub) => (id === 'chart-history' && !TABS.some((t) => t.id === id) ? ['my-charts', sub] : ALIAS[id] ? [ALIAS[id][0], sub || ALIAS[id][1]]
     : id === 'roster' && /^(most_minutes|top)$/.test(sub || '') && TABS.some((t) => t.id === 'shifts') ? ['shifts', sub === 'top' ? 'leaderboard/top' : 'leaderboard'] : [id, sub]);
   const secOf = {};   // the open toggle on Events and Manage
   if (linked) [linked, linkedSub] = resolve(linked, linkedSub);

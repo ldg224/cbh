@@ -43,7 +43,8 @@
   let el = null, ctx = null, DEPT = '';
   const F = { search: '', from: '', to: '', outcome: '', team: '', person: '' };
   const deptId = () => ((typeof DEPARTMENTS !== 'undefined' && DEPARTMENTS.find((d) => d.name === DEPT)) || {}).id || '';
-  const setHash = (caseId) => { try { history.replaceState(null, '', `#directors/${deptId()}/chart-history${caseId ? '/' + caseId : ''}`); } catch { /* fine */ } };
+  let solo = null;   // My Charts shows just the record (window.chartRecord): what to call when it's closed
+  const setHash = (caseId) => { if (solo) return; try { history.replaceState(null, '', `#directors/${deptId()}/chart-history${caseId ? '/' + caseId : ''}`); } catch { /* fine */ } };
   const U = { rows: [], people: [], done: false, busy: false, err: '', open: null, rec: null, recErr: '', showFilters: false, gen: 0,
     edit: false, amend: null, strike: null, del: false, saving: false, editErr: '', showDeleted: false, flash: '' };
   const can = (k) => !!(U.rec && U.rec.can && U.rec.can[k]);   // amend, void, restore (from chart_case)
@@ -199,6 +200,7 @@
     const restore = () => { Object.entries(typed).forEach(([id, v]) => { const x = el.querySelector('#' + id); if (x) x.value = v; });
       if (keepId && el.querySelector('#' + CSS.escape(keepId))) { const x = el.querySelector('#' + CSS.escape(keepId)); x.focus(); try { x.setSelectionRange(pos, pos); } catch { /* date/select */ } } };
     if (phone && U.open) { el.innerHTML = `<div class="ph phone">${record()}</div>`; restore(); return; }
+    if (solo) { el.innerHTML = U.open ? `<div class="ph">${record()}</div>` : ''; restore(); return; }
     el.innerHTML = `<div class="ph${phone ? ' phone' : ''}${U.open ? ' with-rec' : ''}"><div class="ph-main"><div class="ph-top"><h2>Chart History</h2><span class="ph-sub">${esc(DEPT)} · ${esc(scope())}</span>${U.rows.length ? `<span class="ph-count">${U.rows.length}${U.done ? '' : '+'}</span>` : ''}</div>
       ${filters()}${list()}</div>${U.open && !phone ? record() : ''}</div>`;
     restore();
@@ -262,10 +264,12 @@
     if (a === 'retry') load(false);
     if (a === 'filters') { U.showFilters = !U.showFilters; draw(); }
     if (a === 'clear') { Object.assign(F, { search: '', from: '', to: '', outcome: '', team: '', person: '' }); load(false); }
+    if (a === 'close' && solo) { const done = solo; unmount(); done(); return; }
     if (a === 'close') { U.open = null; U.rec = null; draw(); setHash(null); }
   };
   const onKey = (ev) => { if (ev.key !== 'Escape' || !U.open || !el) return;
     if (U.amend || U.strike || U.del) { Object.assign(U, { amend: null, strike: null, del: false, editErr: '' }); draw(); return; }   // Esc closes a form first
+    if (solo) { const done = solo; unmount(); done(); return; }
     U.open = null; U.rec = null; draw(); };
 
   // Directors and owners see all the department's cases; everyone else the ones they worked on (the server enforces it).
@@ -274,13 +278,22 @@
   const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
   const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) { const e = new Error(error.message || 'Something went wrong. Try again.'); e.hint = error.hint; throw e; } return data; };
   let mountedFor = '';
-  function unmount() { if (!el) return; el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey); el = null; }
+  function unmount() { solo = null; if (!el) return; el.removeEventListener('input', onInput); el.removeEventListener('change', onChange); el.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey); el = null; }
+
+  // The record on its own, for My Charts (deptmine.js).
+  window.chartRecord = { open(host, dept, id, onClose) {
+    unmount();
+    host.innerHTML = '<div class="ph-host"></div>';
+    el = host.firstElementChild; DEPT = dept; ctx = { isPhone, rpc }; solo = onClose;
+    el.addEventListener('input', onInput); el.addEventListener('change', onChange); el.addEventListener('click', onClick); document.addEventListener('keydown', onKey);
+    openCase(id);
+  } };
 
   window.DEPT_TABS = window.DEPT_TABS || [];
   window.DEPT_TABS.push({
     id: 'chart-history', label: 'Chart History', icon: 'stethoscope',
-    // Clinical departments only; members see their own cases, Directors/owners the whole department's.
-    show: (dept) => CLINICAL.includes(dept) && ((typeof inMyDept === 'function' && inMyDept(dept)) || (typeof dvLeader === 'function' && dvLeader(dept)) || !!(window.access && access.exec)),
+    // Clinical departments only, for leaders: the whole department's cases. Members have My Charts (deptmine.js).
+    show: (dept) => CLINICAL.includes(dept) && ((typeof dvLeader === 'function' && dvLeader(dept)) || !!(window.access && access.exec)),
     render(pane, dept, sub) {
       unmount();
       // Draw into our own wrapper: when dept.js swaps the pane to another tab, the wrapper is gone and late replies
