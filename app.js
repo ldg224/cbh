@@ -129,7 +129,7 @@ async function fetchSession() {
 
 // Players in the Maple Hospital server: {count, max}, or null once the bot's last count is over 15 minutes old.
 function freshPlayers(v) {
-  return v && Number.isInteger(v.count) && Date.now() - new Date(v.at).getTime() < 15 * 60e3 ? { count: v.count, max: v.max || null } : null;
+  return v && Number.isInteger(v.count) && Date.now() - new Date(v.at).getTime() < 15 * 60e3 ? { count: v.count, max: v.max || null, list: Array.isArray(v.players) ? v.players : [] } : null;   // list: who's in game (0.79.0)
 }
 // Only what the page shows, so timestamps from the bot's routine resync don't count as a change.
 // The player count changes all the time: it updates in place (showPlayers in home.js) and never brings up the Refresh bar.

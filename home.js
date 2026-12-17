@@ -447,8 +447,8 @@ function drawLive() {
       <div class="h-panel"><span class="h-plabel">JOIN CODE</span><strong class="h-big">${esc(live.join_code || s.code || joinCode)}</strong>
         <div class="h-row"><button class="h-white" id="h-copy">Copy code</button>${joinGameBtn(live.join_code || s.code || joinCode, 'on-dark')}</div></div>
       <div class="h-panel" data-ingame-box${curPlayers() ? '' : ' hidden'}><span class="h-plabel">IN GAME NOW</span>
-        <div class="h-row"><strong class="h-big" data-ingame="n">${curPlayers() ? curPlayers().count : ''}</strong></div>
-        <span class="h-small" data-ingame="max">${curPlayers() && curPlayers().max ? `of ${curPlayers().max} places in Maple Hospital` : 'in Maple Hospital'}</span></div>
+        <div class="h-row"><strong class="h-big" data-ingame="n">${curPlayers() ? curPlayers().count : ''}</strong><span class="h-faces" data-ingame="faces">${igFaces(curPlayers())}</span></div>
+        <div class="h-row h-ig-foot"><span class="h-small" data-ingame="max">${curPlayers() && curPlayers().max ? `of ${curPlayers().max} places in Maple Hospital` : 'in Maple Hospital'}</span><button type="button" class="h-ig-who" data-ingame-who aria-haspopup="dialog"${curPlayers() && curPlayers().count ? '' : ' hidden'}>See who</button></div></div>
       ${on.total != null ? `<div class="h-panel"><span class="h-plabel">ON SHIFT NOW</span>
         <div class="h-row"><strong class="h-big">${n0(on.total)}</strong><span class="h-faces">${(on.people || []).slice(0, 4).map((p) => `<span class="h-face" title="${esc(p.name)}" style="${p.avatar_url ? `background-image:url('${esc(sized(p.avatar_url, 64))}')` : ''}">${p.avatar_url ? '' : esc((cleanName(p.name || '?')[0] || '?').toUpperCase())}</span>`).join('')}${n0(on.total) > 4 ? `<span>+${n0(on.total) - 4}</span>` : ''}</span></div>
         <span class="h-small">${esc(byDept || 'Nobody yet')}${n0(on.on_break) ? ` · ${n0(on.on_break)} on a break` : ''}</span></div>` : ''}
@@ -463,7 +463,7 @@ function drawIdle(el, h, s) {
   const sessHref = canSee('sessions') ? (canSee('director') ? '#directors/sessions' : '#admin/sessions') : '';
   el.innerHTML = `<section class="h-idle" aria-label="Session and shift">
       <div class="h-idle-part"><span class="h-plabel-d"><span class="h-idle-dot${s.next ? ' next' : ''}"></span>SESSION</span>
-        <div class="h-row"><span class="h-idle-sess">${sessText}</span><span class="h-idle-code">Join code <strong>${esc(code)}</strong></span><span class="h-idle-players" data-ingame-box${curPlayers() ? '' : ' hidden'}><span class="h-idle-pdot" aria-hidden="true"></span><span data-ingame="text">${curPlayers() ? playersText(curPlayers().count) : ''}</span></span>${joinGameBtn(code, 'small')}
+        <div class="h-row"><span class="h-idle-sess">${sessText}</span><span class="h-idle-code">Join code <strong>${esc(code)}</strong></span><button type="button" class="h-idle-players" data-ingame-box data-ingame-who aria-haspopup="dialog"${curPlayers() ? '' : ' hidden'}><span class="h-idle-pdot" aria-hidden="true"></span><span data-ingame="text">${curPlayers() ? playersText(curPlayers().count) : ''}</span></button>${joinGameBtn(code, 'small')}
         ${sessHref ? `<a class="ghost small-btn h-idle-link" href="${sessHref}">${s.next ? 'Sessions' : 'Start a session'}</a>` : ''}</div></div>
     </section>`;
 }
@@ -478,7 +478,49 @@ window.showPlayers = (p) => {
   document.querySelectorAll('#home [data-ingame="n"]').forEach((x) => { x.textContent = p.count; });
   document.querySelectorAll('#home [data-ingame="text"]').forEach((x) => { x.textContent = playersText(p.count); });
   document.querySelectorAll('#home [data-ingame="max"]').forEach((x) => { x.textContent = p.max ? `of ${p.max} places in Maple Hospital` : 'in Maple Hospital'; });
+  document.querySelectorAll('#home [data-ingame="faces"]').forEach((x) => { x.innerHTML = igFaces(p); });
+  document.querySelectorAll('#home .h-ig-who').forEach((b) => { b.hidden = !p.count; });
+  if (!igPop.hidden) igFill();
 };
+// Who's in game (0.79.0): up to 4 headshots on the live panel, and a list (popover) from "See who" or the idle bar's count.
+// Names and headshots come from Roblox through the bot; an id Roblox didn't know shows as "Roblox player".
+const igName = (x) => x.display || x.name || 'Roblox player';
+function igFaces(p) {
+  const list = (p && p.list) || [];
+  return list.slice(0, 4).map((x) => x.avatar ? `<img src="${esc(x.avatar)}" alt="" title="${esc(igName(x))}">` : `<span title="${esc(igName(x))}">${esc((igName(x)[0] || '?').toUpperCase())}</span>`).join('')
+    + (list.length > 4 ? `<span>+${list.length - 4}</span>` : '');
+}
+const igPop = Object.assign(document.createElement('div'), { className: 'pop ig-pop', tabIndex: -1, hidden: true });
+igPop.setAttribute('role', 'dialog'); igPop.setAttribute('aria-label', 'Who is in game');
+document.body.append(igPop);
+function igFill() {
+  const p = curPlayers(), list = [...((p && p.list) || [])].sort((a, b) => igName(a).localeCompare(igName(b)));
+  igPop.innerHTML = `<div class="ig-head">In game now <b>${p ? p.count : 0}</b></div>`
+    + (list.length ? `<ul class="ig-list">${list.map((x) => `<li><a href="https://www.roblox.com/users/${encodeURIComponent(x.id)}/profile" target="_blank" rel="noopener">
+        ${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : `<span class="ig-ini">${esc((igName(x)[0] || '?').toUpperCase())}</span>`}
+        <span class="ig-names"><b>${esc(cleanName(igName(x)) || igName(x))}</b>${x.name ? `<small>@${esc(x.name)}</small>` : ''}</span></a></li>`).join('')}</ul>`
+      : `<p class="ig-empty">${p && p.count ? 'Names are still loading. Try again in a few minutes.' : 'Nobody is in game right now.'}</p>`);
+}
+function igOpen(btn) {
+  igFill(); igPop.hidden = false;
+  const r = btn.getBoundingClientRect(), w = igPop.offsetWidth, h = igPop.offsetHeight;
+  igPop.style.left = Math.min(Math.max(12, r.left), window.innerWidth - w - 12) + 'px';
+  igPop.style.top = (r.bottom + 8 + h <= window.innerHeight - 12 ? r.bottom + 8 : Math.max(12, r.top - 8 - h)) + 'px';
+  btn.setAttribute('aria-expanded', 'true'); igPop._btn = btn; igPop.focus();
+}
+function igClose(back) {
+  if (igPop.hidden) return;
+  igPop.hidden = true; igPop._btn?.setAttribute('aria-expanded', 'false');
+  if (back) igPop._btn?.focus();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#home [data-ingame-who]');
+  if (b) { if (igPop.hidden || igPop._btn !== b) igOpen(b); else igClose(); return; }
+  if (!igPop.hidden && !igPop.contains(e.target)) igClose();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') igClose(true); });
+window.addEventListener('scroll', () => igClose(), { passive: true });
+igPop.addEventListener('focusout', (e) => { if (e.relatedTarget && !igPop.contains(e.relatedTarget) && e.relatedTarget !== igPop._btn) igClose(); });
 function tickHome() {
   clearInterval(homeTimer);
   homeTimer = setInterval(() => {

@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.79.0 (2026-12-17)
+
+**New:**
+- **Who's in game, on Home:** while a session is live, the In Game Now panel shows the first few players' Roblox headshots and a "See who" button. When no session is running, the "in game" count in the session bar is a button. Both open the list of everyone in the Maple Hospital server, with their Roblox name and headshot, each linking to their Roblox profile. Only logged-in members see who it is; the public front page still shows just the number.
+
+Database change: no. Restart the bot.
+
 ## 0.78.2 (2026-12-17)
 
 **Changed:**

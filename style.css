@@ -1189,3 +1189,22 @@ a.refresh, a.ghost { display: inline-flex; align-items: center; border-radius: 8
 .h-idle-players[hidden] { display: none; }
 .h-idle-pdot { width: 8px; height: 8px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 3px rgba(34, 160, 107, .16); }
 .h-panel[hidden] { display: none; }
+/* Who's in game (0.79.0): the idle bar's count opens the list; the live panel shows headshots and "See who". */
+button.h-idle-players { font: inherit; font-size: 13.5px; font-weight: 600; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 11px 4px 9px; cursor: pointer; }
+button.h-idle-players:hover { border-color: var(--blue); }
+.h-ig-foot { justify-content: space-between; gap: 10px; }
+.h-ig-who { font: inherit; font-size: 12.5px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .35); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+.h-ig-who:hover { background: rgba(255, 255, 255, .26); }
+.h-ig-who[hidden] { display: none; }
+.ig-pop { display: block; width: min(320px, calc(100vw - 24px)); padding: 8px; }
+.ig-head { font-size: 11.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--teal-ink); padding: 6px 8px 8px; }
+.ig-head b { color: var(--text); margin-left: 4px; }
+.ig-list { list-style: none; margin: 0; padding: 0; max-height: min(360px, 60vh); overflow-y: auto; }
+.ig-list a { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.ig-list a:hover, .ig-list a:focus-visible { background: var(--raised); }
+.ig-list img, .ig-ini { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--raised); border: 2px solid var(--teal); box-sizing: border-box; object-fit: cover; }
+.ig-ini { display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--muted); }
+.ig-names { display: grid; min-width: 0; line-height: 1.25; }
+.ig-names b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-names small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-empty { margin: 0; padding: 4px 8px 8px; font-size: 13.5px; color: var(--muted); }
