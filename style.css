@@ -1127,6 +1127,7 @@ a.refresh, a.ghost { display: inline-flex; align-items: center; border-radius: 8
 .pg-sess .ss-when { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pg-sess .ss-meta { grid-column: 1; font-size: 13px; }
 .pg-sess .ss-row-act { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pg-sess .ss-delay { width: 82px; margin: 0; padding: 6px 4px; border-radius: 8px; background: #fff; border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .pg-sess .danger { color: #b42318; }
 @media (max-width: 760px) { .pg-sess .ss-week { display: flex; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; } .pg-sess .ss-day { flex: 0 0 96px; scroll-snap-align: start; } }
 @media (max-width: 560px) {

@@ -3,6 +3,15 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.70.0 (2026-12-17)
+
+**New:**
+- **Planned sessions start by themselves** at their time, with the Live post and pings. Start now still works for starting early.
+- **Delay** on the Sessions page moves a session that's coming up by 5 minutes to an hour.
+- If another session is still live, the next one waits for it to end. A session more than 15 minutes late doesn't start by itself.
+
+Database change: no. Restart the bot.
+
 ## 0.69.1 (2026-12-17)
 
 **Changed:**

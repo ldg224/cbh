@@ -1601,7 +1601,7 @@ async function renderSessions(body) {
     <div class="card ss-list">${upcoming.length ? upcoming.map((u) => `<div class="ss-row">
       <div class="ss-when"><strong>${esc(whenAhead(u.scheduled_for))}</strong>${sessTag(u)}</div>
       <div class="ss-meta muted">With ${esc(sessHosts(u, coHosts).join(', '))} · <span class="ss-place">${esc(sessPlace(u))}</span>${u.note ? ' · ' + esc(u.note) : ''}${u.ping === false ? ' · no ping' : ''}</div>
-      <div class="ss-row-act"><button class="ghost small-btn" data-edit="${u.id}">Edit</button>${live ? '' : `<button class="ghost small-btn" data-golive="${u.id}">Start now</button>`}<button class="ghost small-btn danger" data-cancel="${u.id}">Cancel</button></div>
+      <div class="ss-row-act"><button class="ghost small-btn" data-edit="${u.id}">Edit</button>${live ? '' : `<button class="ghost small-btn" data-golive="${u.id}">Start now</button>`}${new Date(u.scheduled_for) - Date.now() < 3 * 3600e3 ? `<select class="ss-delay" data-delay="${u.id}" aria-label="Delay this session"><option value="">Delay</option>${[5, 10, 15, 30, 60].map((m) => `<option value="${m}">${m === 60 ? '1 hour' : m + ' minutes'}</option>`).join('')}</select>` : ''}<button class="ghost small-btn danger" data-cancel="${u.id}">Cancel</button></div>
     </div>`).join('') : '<p class="muted small">No sessions scheduled. Use + on a day above to plan one.</p>'}</div>
     <p class="error" id="ss-err" hidden></p>
     <div id="sess-history"></div>
@@ -1628,6 +1628,16 @@ async function renderSessions(body) {
     b.disabled = true; b.textContent = 'Starting…';
     const { error } = await sb.from('sessions').update({ status: 'live' }).eq('id', b.dataset.golive).eq('status', 'scheduled');
     if (error) { b.disabled = false; b.textContent = 'Start now'; return fail(error.code === '23505' ? 'A session is already live.' : "Couldn't start it: " + error.message); }
+    renderSessions(body);
+  }));
+  // Sessions start by themselves at their time (the bot does it); Delay moves one that's coming up.
+  body.querySelectorAll('[data-delay]').forEach((sel) => sel.addEventListener('change', async () => {
+    const u = upcoming.find((x) => String(x.id) === sel.dataset.delay), mins = Number(sel.value);
+    if (!mins) return;
+    sel.disabled = true;
+    const to = new Date(Math.max(new Date(u.scheduled_for), Date.now()) + mins * 60e3).toISOString();
+    const { data, error } = await sb.from('sessions').update({ scheduled_for: to }).eq('id', u.id).eq('status', 'scheduled').select('id');
+    if (error || !(data || []).length) { sel.disabled = false; sel.value = ''; return fail(error ? "Couldn't delay it: " + error.message : 'It has already started or been cancelled. Reload to see it.'); }
     renderSessions(body);
   }));
   body.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', async () => {
