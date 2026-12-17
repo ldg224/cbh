@@ -23,6 +23,9 @@
     sb.rpc('chart_public_status').then(({ data }) => {
       const h = data && (data.hospital || data);
       if (h && h.join_code) showCode(h.join_code);
+      // Players in the server right now (0.78.0; null when the bot's count is stale)
+      const pl = $('fp-players'), ig = h && h.in_game;
+      if (pl && ig && Number.isInteger(ig.count)) { pl.textContent = `${ig.count} in game`; pl.hidden = false; }
       if (h && h.launched) { launched = true; document.querySelectorAll('#signed-out .fp-soon').forEach((b) => b.remove()); if (note) note.hidden = true; }
     }, () => { /* not deployed yet: stay "Launching soon" */ });
   }

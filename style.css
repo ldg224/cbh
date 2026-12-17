@@ -1184,3 +1184,8 @@ a.refresh, a.ghost { display: inline-flex; align-items: center; border-radius: 8
 .join-game { justify-content: center; }
 /* 0.41.2: Sessions: Join game is a normal-sized button under the next-session line, not a bar across the card */
 .pg-sess .ss-idle > div:first-child > .join-game { justify-self: start; margin-top: 4px; }
+/* In-game player count (0.78.0): next to the join code on Home's idle bar. */
+.h-idle-players { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.h-idle-players[hidden] { display: none; }
+.h-idle-pdot { width: 8px; height: 8px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 3px rgba(34, 160, 107, .16); }
+.h-panel[hidden] { display: none; }

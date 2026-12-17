@@ -116,20 +116,27 @@ async function fetchMine() {
 async function fetchSession() {
   try {
     const nowIso = new Date().toISOString();
-    const [live, next, code] = await Promise.all([
+    const [live, next, code, inGame] = await Promise.all([
       sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code, kind, department, departments, audience').eq('status', 'live').order('started_at', { ascending: false }).limit(1),
       sb.from('sessions').select('id, status, note, host_name, started_at, scheduled_for, join_code, kind, department, departments, audience').eq('status', 'scheduled').gt('scheduled_for', nowIso).order('scheduled_for').limit(5),
       sb.from('settings').select('value').eq('key', 'join_code').maybeSingle(),
+      sb.from('settings').select('value').eq('key', 'in_game').maybeSingle(),   // the bot saves it every 5 minutes (0.78.0)
     ]);
-    return { live: live.data?.[0] || null, next: next.data?.[0] || null, upcoming: next.data || [], code: code.data?.value || null };
+    return { live: live.data?.[0] || null, next: next.data?.[0] || null, upcoming: next.data || [], code: code.data?.value || null,
+      players: freshPlayers(inGame.data?.value) };
   } catch { return null; }
 }
 
+// Players in the Maple Hospital server: {count, max}, or null once the bot's last count is over 15 minutes old.
+function freshPlayers(v) {
+  return v && Number.isInteger(v.count) && Date.now() - new Date(v.at).getTime() < 15 * 60e3 ? { count: v.count, max: v.max || null } : null;
+}
 // Only what the page shows, so timestamps from the bot's routine resync don't count as a change.
+// The player count changes all the time: it updates in place (showPlayers in home.js) and never brings up the Refresh bar.
 // The page shows your name, photo and badges, so only those count (a new ping role, say, changes nothing on screen).
 function fingerprint({ me, roles, departments, session }) {
   if (!me) return 'not-in-server';
-  return JSON.stringify([me.display_name, me.avatar_url, buildBadges(roles, departments), session]);
+  return JSON.stringify([me.display_name, me.avatar_url, buildBadges(roles, departments), session && { ...session, players: undefined }]);
 }
 
 // ---------- badges ----------
@@ -379,6 +386,7 @@ async function checkForChanges() {
   try {
     const data = await fetchMine();
     loadFailNotices();
+    window.showPlayers?.(data.session?.players);   // the in-game count changes in place, without the Refresh bar
     if (fingerprint(data) !== shownSig) {
       pending = data;
       $('changed').hidden = false;

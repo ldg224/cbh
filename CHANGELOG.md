@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.78.0 (2026-12-17)
+
+**New:**
+- **Players in game on the website:** how many people are in the Maple Hospital server shows next to the join code on Home (in the session bar, and as "In Game Now" while a session is live) and on the public front page. It updates in place every 30 seconds without the Refresh bar, and hides if the bot hasn't counted for 15 minutes.
+
+Database change: yes, 0128 (the public status gains the player count). Restart the bot.
+
 ## 0.77.0 (2026-12-17)
 
 **New:**

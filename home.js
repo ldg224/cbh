@@ -446,6 +446,9 @@ function drawLive() {
     <div class="h-live-grid">
       <div class="h-panel"><span class="h-plabel">JOIN CODE</span><strong class="h-big">${esc(live.join_code || s.code || joinCode)}</strong>
         <div class="h-row"><button class="h-white" id="h-copy">Copy code</button>${joinGameBtn(live.join_code || s.code || joinCode, 'on-dark')}</div></div>
+      <div class="h-panel" data-ingame-box${curPlayers() ? '' : ' hidden'}><span class="h-plabel">IN GAME NOW</span>
+        <div class="h-row"><strong class="h-big" data-ingame="n">${curPlayers() ? curPlayers().count : ''}</strong></div>
+        <span class="h-small" data-ingame="max">${curPlayers() && curPlayers().max ? `of ${curPlayers().max} places in Maple Hospital` : 'in Maple Hospital'}</span></div>
       ${on.total != null ? `<div class="h-panel"><span class="h-plabel">ON SHIFT NOW</span>
         <div class="h-row"><strong class="h-big">${n0(on.total)}</strong><span class="h-faces">${(on.people || []).slice(0, 4).map((p) => `<span class="h-face" title="${esc(p.name)}" style="${p.avatar_url ? `background-image:url('${esc(sized(p.avatar_url, 64))}')` : ''}">${p.avatar_url ? '' : esc((cleanName(p.name || '?')[0] || '?').toUpperCase())}</span>`).join('')}${n0(on.total) > 4 ? `<span>+${n0(on.total) - 4}</span>` : ''}</span></div>
         <span class="h-small">${esc(byDept || 'Nobody yet')}${n0(on.on_break) ? ` · ${n0(on.on_break)} on a break` : ''}</span></div>` : ''}
@@ -460,10 +463,22 @@ function drawIdle(el, h, s) {
   const sessHref = canSee('sessions') ? (canSee('director') ? '#directors/sessions' : '#admin/sessions') : '';
   el.innerHTML = `<section class="h-idle" aria-label="Session and shift">
       <div class="h-idle-part"><span class="h-plabel-d"><span class="h-idle-dot${s.next ? ' next' : ''}"></span>SESSION</span>
-        <div class="h-row"><span class="h-idle-sess">${sessText}</span><span class="h-idle-code">Join code <strong>${esc(code)}</strong></span>${joinGameBtn(code, 'small')}
+        <div class="h-row"><span class="h-idle-sess">${sessText}</span><span class="h-idle-code">Join code <strong>${esc(code)}</strong></span><span class="h-idle-players" data-ingame-box${curPlayers() ? '' : ' hidden'}><span class="h-idle-pdot" aria-hidden="true"></span><span data-ingame="text">${curPlayers() ? playersText(curPlayers().count) : ''}</span></span>${joinGameBtn(code, 'small')}
         ${sessHref ? `<a class="ghost small-btn h-idle-link" href="${sessHref}">${s.next ? 'Sessions' : 'Start a session'}</a>` : ''}</div></div>
     </section>`;
 }
+// Players in the Maple Hospital server (0.78.0): drawn with the bars above, then updated in place every 30 s by
+// checkForChanges (app.js), never through the Refresh bar. Hidden when the bot's count is stale.
+const playersText = (n) => `${n} in game`;
+const curPlayers = () => (typeof currentSession !== 'undefined' && currentSession && currentSession.players) || null;
+window.showPlayers = (p) => {
+  if (typeof currentSession !== 'undefined' && currentSession) currentSession.players = p || null;   // later redraws use the newest count
+  document.querySelectorAll('#home [data-ingame-box]').forEach((b) => { b.hidden = !p; });
+  if (!p) return;
+  document.querySelectorAll('#home [data-ingame="n"]').forEach((x) => { x.textContent = p.count; });
+  document.querySelectorAll('#home [data-ingame="text"]').forEach((x) => { x.textContent = playersText(p.count); });
+  document.querySelectorAll('#home [data-ingame="max"]').forEach((x) => { x.textContent = p.max ? `of ${p.max} places in Maple Hospital` : 'in Maple Hospital'; });
+};
 function tickHome() {
   clearInterval(homeTimer);
   homeTimer = setInterval(() => {

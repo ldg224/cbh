@@ -236,3 +236,8 @@ button.fp-head-login { background: var(--panel); font-family: inherit; cursor: p
 
 .fp-dlg .fp-login-h { margin: 0 0 6px; font-size: 22px; font-weight: 800; text-transform: none; letter-spacing: -.01em; color: var(--text); }
 .fp-dlg .fp-login .hero-icon { margin-bottom: 10px; }
+/* Players in the server right now (0.78.0) */
+.fp-join-t .fp-players { margin-left: 12px; color: #fff; font-weight: 600; white-space: nowrap; }
+.fp-join-t .fp-players[hidden] { display: none; }
+.fp-players::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: 1px;
+  background: #3ddc97; box-shadow: 0 0 0 3px rgba(61, 220, 151, .25); }
