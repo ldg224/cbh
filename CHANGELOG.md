@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.76.2 (2026-12-17)
+
+**Changed:**
+- The in-game player channel's heart shows how busy the server is: 🩶 nobody, 💚 quiet (1–15), 💛 medium (16–30), 🧡 busy (31–42), ❤️ full or nearly (43–50).
+
+Database change: no. Restart the bot.
+
 ## 0.76.1 (2026-12-17)
 
 **Fixed:**
