@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.76.0 (2026-12-17)
+
+**New:**
+- **Live in-game player count in Discord:** a new channel in 📌 SERVER INFO shows how many people are in the Maple Hospital custom server, for example "🎮 IN GAME: 12/50". It updates every 5 minutes, which is as often as Discord allows. It uses Maple Hospital's official API; the key stays on the bot's server only.
+
+Database change: no. Restart the bot (needs MAPLE_API_KEY in the bot's .env).
+
 ## 0.75.0 (2026-12-17)
 
 **New:**
