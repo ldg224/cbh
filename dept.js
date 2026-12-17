@@ -828,7 +828,11 @@ async function renderDept(body, tool) {
       ['applications.settings', 'Edit application forms', 'Questions, stages and who reviews.']]],
     ['Courses', [['courses.manage', 'Edit courses', 'Create courses and change their lessons.'],
       ['courses.assess', 'Assess courses', 'Run the practical evaluations.']]],
-    ['CBH Chart', [['chart.history_edit', 'Edit chart history', 'Correct or delete past Chart records. Every change needs a reason and is shown on the record.']]],
+    ['Progress and Guides', [['progress.sign', 'Sign off progress', 'See how people below their rank are doing, and sign off what they’ve shown.'],
+      ['progress.manage', 'Set requirements', 'What each rank needs, and who decides.'],
+      ['guides.manage', 'Edit guides', 'Add and change guides, and what each rank can do.']]],
+    ['CBH Chart', [['chart.history_view', 'See chart history', 'Every past patient in the department, not only their own.'],
+      ['chart.history_edit', 'Edit chart history', 'Correct or delete past Chart records. Every change needs a reason and is shown on the record.']]],
   ];
   const PKEYS = PGROUPS.flatMap(([, ps]) => ps.map(([k]) => k));
   const rk = { sel: null, open: false, extra: null };   // chosen rank id ('dept' = Department), phone drill-in, loaded extras

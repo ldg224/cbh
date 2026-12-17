@@ -30,7 +30,11 @@ const RO_DEPT = [
   ['applications.settings', 'Edit applications', 'Forms, settings, stages'],
   ['courses.manage', 'Edit courses', 'Create and edit courses'],
   ['courses.assess', 'Assess courses', 'Practical evaluations'],
+  ['chart.history_view', 'See chart history', 'Every past patient in the department'],
   ['chart.history_edit', 'Edit chart history', 'Correct or delete Chart records'],
+  ['progress.sign', 'Sign off progress', 'People below their own rank'],
+  ['progress.manage', 'Set requirements', 'What each rank needs'],
+  ['guides.manage', 'Edit guides', 'How-tos and what each rank can do'],
 ];
 const RO_CMDS = [
   ['warn', '/warn', 'Give someone a warning'], ['timeout', '/timeout', 'Time someone out'],

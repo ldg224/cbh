@@ -3,6 +3,23 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.67.0 (2026-12-17)
+
+**New:**
+- **My Charts.** Nurses, doctors, surgeons and paramedics get a page of every patient they looked after, including patients from other departments, with their average rating and the diagnosis they see most. Star a chart to find it again.
+- **My Progress.** Shows your next rank, what it needs and what you've done. Finishing the list doesn't guarantee a move up: people decide, and nothing changes a rank by itself.
+- **Signing off progress.** Seniors see how the people below their rank are doing and sign off what they've shown, such as a shadowed shift. Directors set what each rank needs and who decides.
+- **Guides.** Step-by-step how-tos, example patients, what each rank can do, normal vitals and the department's documents, all searchable. Directors add and change them.
+- **Four new rank permissions** in Ranks & Permissions: See chart history, Sign off progress, Set requirements and Edit guides.
+
+**Changed:**
+- **Chart History is for seniors to check everyone** in the department. It starts with Directors, Nursing and Medical Years 4 and 5, and Surgical Year 3. Everyone else has My Charts.
+
+**Fixed:**
+- A patient's record no longer runs off the right edge on phones.
+
+Database change: yes (0124: `my_charts`, `chart_star`, `dept_progress`, `progress_sign`, `progress_rules_save`, `dept_guides`, `dept_guide_save`, `dept_guide_delete`, `dept_scope_save`, four tables and four rank permissions). The bot has no changes apart from its version number.
+
 ## 0.66.1 (2026-12-17)
 
 **Fixed:**

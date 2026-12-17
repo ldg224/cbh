@@ -3,7 +3,7 @@
 // with search + filters + Load more, and the full record READ-ONLY. Works with nobody on shift. Data:
 //   chart_history(p_before_id, p_limit, p_search, p_from, p_to, p_outcome, p_team, p_person)  paged, newest first
 //   chart_case(p_id)  the full record, shown here READ-ONLY
-// The server decides who sees what (owners all, Directors their department's cases, staff the cases they worked on);
+// The server decides who sees what (chart.history_view: the department's cases; staff the cases they worked on, in My Charts);
 // this tab always asks for its own department (p_team).
 // EDITING (0.39.8, user: "if someone says I entered this wrong, or can you delete this"): holders of the department
 // permission "Edit chart history" get an Edit mode: amend a detail or an entry (a short reason each time), strike an
@@ -272,9 +272,7 @@
     if (solo) { const done = solo; unmount(); done(); return; }
     U.open = null; U.rec = null; draw(); };
 
-  // Directors and owners see all the department's cases; everyone else the ones they worked on (the server enforces it).
-  const leader = () => (typeof dvLeader === 'function' ? dvLeader(DEPT) : !!(window.access && access.exec));
-  const scope = () => (leader() ? 'every case in the department' : 'patients you treated');
+  const scope = () => 'every case in the department';
   const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
   const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) { const e = new Error(error.message || 'Something went wrong. Try again.'); e.hint = error.hint; throw e; } return data; };
   let mountedFor = '';
@@ -292,8 +290,8 @@
   window.DEPT_TABS = window.DEPT_TABS || [];
   window.DEPT_TABS.push({
     id: 'chart-history', label: 'Chart History', icon: 'stethoscope',
-    // Clinical departments only, for leaders: the whole department's cases. Members have My Charts (deptmine.js).
-    show: (dept) => CLINICAL.includes(dept) && ((typeof dvLeader === 'function' && dvLeader(dept)) || !!(window.access && access.exec)),
+    // Clinical departments only, for seniors (rank permission chart.history_view): the whole department's cases. Members have My Charts (deptmine.js).
+    show: (dept) => CLINICAL.includes(dept) && hasPerm('chart.history_view', dept),
     render(pane, dept, sub) {
       unmount();
       // Draw into our own wrapper: when dept.js swaps the pane to another tab, the wrapper is gone and late replies
