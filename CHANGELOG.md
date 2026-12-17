@@ -3,6 +3,17 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.67.0 (2026-12-17)
+
+**New:**
+- **Session posts in Discord have a new look.** Each stage has its own banner and colour: Scheduled, Starting Soon, Live, Ended and Cancelled. Live and Starting Soon gently pulse.
+- **Tags on the banner** show whose session it is: the department, Training or Event.
+
+**Changed:**
+- A finished session's post no longer shows the join code, and a scheduled one no longer has a join button. Pings work as before.
+
+Database change: no. Restart the bot to see the new posts.
+
 ## 0.66.1 (2026-12-17)
 
 **Fixed:**
