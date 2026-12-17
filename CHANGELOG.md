@@ -3,6 +3,13 @@
 Every published version of CBH (the CareBeyond Hospital staff dashboard and the CareBeyond Helper bot, which share one
 version number). Newest first. How versions work and how to roll back: `docs/RELEASING.md`.
 
+## 0.70.1 (2026-12-17)
+
+**Fixed:**
+- A session that was planned ahead now gets its Live post and pings in Discord when it starts. Before, only sessions started on the spot did.
+
+Database change: no. Restart the bot.
+
 ## 0.70.0 (2026-12-17)
 
 **New:**
