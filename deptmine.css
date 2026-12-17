@@ -136,7 +136,7 @@
 .dm-text { margin: 12px 0 0; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dm-when::first-letter { text-transform: uppercase; }
 .dm-when { display: block; }
-.dm-acts .linkish:first-child, .dm-back { margin-left: -10px; }
+.dm-acts .linkish:first-child { margin-left: -10px; }
 .dm-acts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; }
 .dm-ah { margin: 22px 0 10px; font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); }
 .dm-answers { display: grid; gap: 10px; }
